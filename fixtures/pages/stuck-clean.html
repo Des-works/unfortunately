@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><title>Pitch Tester</title>
+<h1>Test your pitch before the judges do</h1>
+<p>A short interview for people who are about to present a project.</p>
+<form id="f"><label for="about">Tell us more about you</label>
+<textarea id="about" required></textarea>
+<button type="submit">Check my pitch</button></form>
+<div id="out"></div>
+<script>f.addEventListener("submit", e => { e.preventDefault();
+out.textContent = "Here is your feedback: open with the problem, then name the person who has it."; about.value = ""; });</script></html>

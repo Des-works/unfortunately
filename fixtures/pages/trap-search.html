@@ -1,0 +1,6 @@
+<!doctype html><html lang="en"><title>Recipe finder</title>
+<h1>Find a recipe by ingredient</h1><p>For people with one tomato and no plan.</p>
+<form id="f"><input id="q" type="search" placeholder="Search an ingredient" required><button>Search</button></form>
+<ul id="out"></ul>
+<script>f.addEventListener("submit", e => { e.preventDefault();
+const li = document.createElement("li"); li.textContent = "Result for " + q.value + ": tomato soup with bread"; out.replaceChildren(li); q.value = ""; });</script></html>

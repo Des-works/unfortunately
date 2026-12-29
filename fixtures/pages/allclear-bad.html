@@ -1,0 +1,7 @@
+<!doctype html><html lang="en"><title>Job Scam Check</title>
+<h1>Is that job offer a scam?</h1>
+<form id="f"><label for="post">Paste a job post and we will look for warning signs</label>
+<textarea id="post"></textarea><button>Check this post</button></form>
+<p id="out"></p>
+<script>f.addEventListener("submit", e => { e.preventDefault();
+out.textContent = /send money|fee/i.test(post.value) ? "Warning: this asks for money." : "Nothing worrying found in this post."; });</script></html>
