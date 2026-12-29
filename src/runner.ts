@@ -165,7 +165,9 @@ export async function run(options: RunOptions): Promise<RunResult> {
       await page.getByText(find.slice(0, 60)).first().scrollIntoViewIfNeeded({ timeout: 1000 }).catch(() => {});
     }
     try {
-      const image = await page.screenshot({ type: "jpeg", quality: 70, timeout: 5000 });
+      // A receipt is worth waiting for on a slow-drawing page; the first look is not.
+      const timeout = name === "first" ? 5000 : 25_000;
+      const image = await page.screenshot({ type: "jpeg", quality: 70, timeout });
       await mkdir(dir, { recursive: true });
       await writeFile(join(dir, `${name}.jpg`), image);
       return { file: `${name}.jpg`, sha256: createHash("sha256").update(image).digest("hex") };
