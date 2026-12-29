@@ -106,7 +106,7 @@ describe("traps", { concurrency: 2 }, () => {
   test("the hard time limit stops a run and the letter admits it", async () => {
     const r = await go("never", "look", { limits: { hardMs: 2500 } });
     assert.equal(r.cut_short, true, why(r));
-    assert.ok(r.duration_ms < 10_000);
+    assert.ok(r.duration_ms < 4000, `took ${r.duration_ms} ms against a 2500 ms limit`);
     assert.doesNotMatch(await writeLetter(r), /Unfortunately/);
   });
 

@@ -2,6 +2,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { BrowserContext, Page, Response } from "playwright";
 import { checkUrl, Refused } from "./address.ts";
 import { launch, newContext } from "./browser.ts";
@@ -207,13 +208,16 @@ export async function run(options: RunOptions): Promise<RunResult> {
     proxy = await startProxy({ maxBytes: limits.bytes, test: options.test });
     const browser = await launch(proxy.url);
     close = () => browser.close();
-    hardStop = setTimeout(() => {
-      timedOut = true;
-      browser.close().catch(() => {});
-    }, limits.hardMs);
-    const context = await newContext(browser, result.size);
-
-    await review(context, proxy, target);
+    // The deadline answers by itself: a browser busy drawing can be slow to close or reply.
+    const deadline = new Promise<never>((_, reject) => {
+      hardStop = setTimeout(() => {
+        timedOut = true;
+        reject(new Error("time limit"));
+        browser.close().catch(() => {});
+      }, Math.max(0, limits.hardMs - (Date.now() - started)));
+    });
+    const work = newContext(browser, result.size).then((context) => review(context, proxy!, target));
+    await Promise.race([work, deadline]);
   } catch (error) {
     if (error instanceof Stop) {
       result.kind = error.kind;
@@ -226,7 +230,7 @@ export async function run(options: RunOptions): Promise<RunResult> {
     }
   } finally {
     clearTimeout(hardStop);
-    await close().catch(() => {});
+    await Promise.race([close().catch(() => {}), sleep(timedOut ? 500 : 5000, undefined, { ref: false })]);
     await proxy?.close().catch(() => {});
   }
 
