@@ -136,6 +136,7 @@ export function createRemote(options: RemoteOptions): Remote {
   }
 
   function reset(): Promise<boolean> {
+    if (!configured) return Promise.resolve(false);
     if (!dirty) return Promise.resolve(true);
     resetting ??= restore().then((ok) => {
       dirty = !ok;
