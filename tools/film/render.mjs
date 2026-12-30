@@ -19,7 +19,7 @@ const OVERLAY = `
   font: 400 42px/1.15 "Anton", sans-serif; letter-spacing: .02em; text-transform: uppercase; padding: 10px 18px 6px; box-shadow: 6px 6px 0 #a81c1c; }
 .film-tag { position: fixed; right: 20px; top: 18px; z-index: 50; background: #ffe44d; color: #2b2150; font: 700 19px/1.3 "Courier Prime", monospace; padding: 5px 12px; box-shadow: 3px 3px 0 rgba(0,0,0,.35); }
 .film-caption:empty, .film-tag:empty { display: none; }
-.film-caret { display: inline-block; width: .55em; height: 1em; background: #a81c1c; vertical-align: -.12em; margin-left: 1px; }
+.film-caret { display: inline-block; margin-right: calc(-.55em - 1px); width: .55em; height: 1em; background: #a81c1c; vertical-align: -.12em; margin-left: 1px; }
 html { overflow: hidden; height: 100%; }
 body { transform-origin: 0 0; min-height: 100%; }
 .sheet { min-height: 1200px; }
@@ -34,6 +34,14 @@ function apply(s) {
     el.style.width = "";
     delete el.dataset.filmWidth;
   }
+  for (const el of doc.querySelectorAll("[data-film-off]")) {
+    el.style.visibility = "";
+    delete el.dataset.filmOff;
+  }
+  for (const el of doc.querySelectorAll("[data-film-cut]")) {
+    el.style.visibility = "";
+    delete el.dataset.filmCut;
+  }
   const one = (sel) => doc.querySelector(sel);
   const all = (sel) => [...doc.querySelectorAll(sel)];
 
@@ -43,12 +51,21 @@ function apply(s) {
     el.textContent = el.dataset.full.slice(0, s.type.n);
     const caret = doc.createElement("span");
     caret.className = "film-caret";
-    el.append(caret);
+    // The words still to come hold their place, so the line never moves as it is typed.
+    const rest = doc.createElement("span");
+    rest.style.visibility = "hidden";
+    rest.textContent = el.dataset.full.slice(s.type.n);
+    el.append(caret, rest);
   }
+  // The whole width of our test page's screenshot, so no line in it is cut.
+  if (s.view) for (const svg of all("figure svg[role=img]")) svg.setAttribute("viewBox", s.view);
   if (s.value !== undefined) {
     const box = one("#link");
+    // Small enough that the whole address shows.
+    box.style.fontSize = "";
+    box.value = s.whole;
+    for (let px = 19; box.scrollWidth > box.clientWidth && px > 10; px--) box.style.fontSize = `${px}px`;
     box.value = s.value;
-    box.scrollLeft = 9999;
   }
   if (s.checked !== undefined) one("#press").checked = s.checked;
   if (s.pressed !== undefined) {
@@ -74,7 +91,10 @@ function apply(s) {
     a.pause();
     a.currentTime = s.stampMs ?? 100000;
   }
-  if (s.hide) for (const el of all(s.hide)) el.style.visibility = "hidden";
+  if (s.hide) for (const el of all(s.hide)) {
+    el.style.visibility = "hidden";
+    el.dataset.filmOff = "yes";
+  }
 
   if (s.cam) {
     const c = s.cam;
@@ -94,18 +114,48 @@ function apply(s) {
     let r = el.getBoundingClientRect();
     let fx = r.left + r.width * (c.ax ?? 0.5);
     let fy = r.top + r.height * (c.ay ?? 0.5);
-    if (c.follow) {
-      const caret = el.querySelector(".film-caret").getBoundingClientRect();
-      // The camera tracks the typing, and never runs off the start of the line.
-      fx = Math.max(r.left + c.follow, caret.left - c.follow * 0.35);
-      fy = caret.top + caret.height / 2;
-    }
     // Never so close that the thing being read is cut at the sides.
-    const z = c.follow ? c.z : Math.min(c.z, (0.94 * innerWidth) / r.width, c.tall ? (c.tall * innerHeight) / r.height : Infinity);
+    const z = Math.min(c.z, (0.94 * innerWidth) / r.width, c.tall ? (c.tall * innerHeight) / r.height : Infinity);
     body.style.transform = `translate(${innerWidth * (c.sx ?? 0.5)}px, ${innerHeight * (c.sy ?? 0.5)}px) rotate(${c.rot ?? 0}deg) scale(${z}) translate(${-fx}px, ${-fy}px)`;
   }
   one(".film-caption").textContent = s.caption ?? "";
   one(".film-tag").textContent = s.tag ?? "";
+
+  // Nothing is shown in part. A block with any word, or a picture, cut by the edge of
+  // the frame or under a label is not shown at all.
+  const labels = all(".film-caption, .film-tag").map((el) => el.getBoundingClientRect()).filter((r) => r.width);
+  const seen = (r) => r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight;
+  const clear = (r) => r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -2 && r.bottom <= innerHeight + 2 &&
+    !labels.some((l) => r.left < l.right && r.right > l.left && r.top < l.bottom && r.bottom > l.top);
+  const blocks = new Map();
+  const texts = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  const range = doc.createRange();
+  for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    const el = node.parentElement;
+    const block = el.closest(".consent, blockquote, li") ?? el.closest("p, h1, h2, figcaption, a, code, label, button, div") ?? el;
+    const state = blocks.get(block) ?? { seen: false, unclear: false };
+    for (const word of node.data.matchAll(/\S+/g)) {
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      for (const r of range.getClientRects()) {
+        state.seen ||= seen(r);
+        state.unclear ||= !clear(r);
+      }
+    }
+    blocks.set(block, state);
+  }
+  const bad = new Set([...blocks].filter(([, b]) => b.seen && b.unclear).map(([el]) => el));
+  for (const el of all("figure, input[type=text]")) {
+    const r = el.getBoundingClientRect();
+    if (seen(r) && !clear(r)) bad.add(el);
+  }
+  const hidden = [];
+  for (const el of bad) {
+    el.style.visibility = "hidden";
+    el.dataset.filmCut = "yes";
+    hidden.push(el.textContent.trim().replace(/\s+/g, " ").slice(0, 60));
+  }
+  return hidden;
 }
 
 async function codeCard(item) {
@@ -152,7 +202,7 @@ export function timeline(meta, words) {
   const openingLine = "Regrettably, we are still arguing about this one.";
   typing(t + 0.1, openingLine.length, 26);
   shot("open-close", "hackathon", 2.3, (u) => ({
-    ...hidden, type: { sel: OPEN, n: Math.floor((u - 0.1) * 26) }, cam: { sel: OPEN, z: 3.4, follow: 140 },
+    ...hidden, type: { sel: OPEN, n: Math.floor((u - 0.1) * 26) }, cam: { sel: OPEN, z: 2.6, width: 340 },
   }));
   stampAt(0.5);
   shot("open-back", "hackathon", 2.7, (u) => ({
@@ -173,11 +223,11 @@ export function timeline(meta, words) {
   const link = meta.link;
   typing(t + 0.15, link.length, 22);
   shot("paste", "home", 2.1, (u) => ({
-    value: link.slice(0, Math.max(0, Math.floor((u - 0.15) * 22))), checked: false, cam: { sel: ".dear", z: 1.75, sy: 0.45 },
+    whole: link, value: link.slice(0, Math.max(0, Math.floor((u - 0.15) * 22))), checked: false, cam: { sel: ".dear", z: 1.75, sy: 0.45 },
   }));
   sounds.push({ t: t + 0.5, kind: "press" }, { t: t + 1.45, kind: "press" });
   shot("press", "home", 2.1, (u) => ({
-    value: link, checked: u >= 0.5, pressed: { text: "Submit", down: u >= 1.45 },
+    whole: link, value: link, checked: u >= 0.5, pressed: { text: "Submit", down: u >= 1.45 },
     cam: u < 1 ? { sel: ".consent", z: 2, width: 440, sy: 0.3 } : { sel: ".send button", z: 2.1 },
     caption: cap.press,
   }));
@@ -200,9 +250,10 @@ export function timeline(meta, words) {
   shot("stamp", "before", 2.4, (u) => ({ stampMs: landing(u, 0.35), cam: { sel: ".verdict", z: 1.34, sy: 0.62 } }), { sound: "paper" });
   shot("unfortunately", "before", 2, () => ({ cam: { sel: OPEN, z: 2.3, width: 380, sy: 0.82 } }));
   const leftovers = "article.is-proven:has(figure):has(h2)";
-  shot("proven-head", "before", 2, () => ({ cam: { sel: leftovers, text: "Leftover", z: 1.32, ay: 0, sy: 0.14 }, caption: cap.proven }));
-  shot("proven-shot", "before", 3, () => ({ cam: { sel: "article.is-proven figure", text: "step 2", z: 1.32, rot: -1.5 } }), { sound: "paper" });
-  shot("arguable", "before", 3.4, () => ({ cam: { sel: "article.is-arguable", z: 1.35, ay: 0.3, sy: 0.4 }, caption: cap.arguable }));
+  const whole = "279 0 808 500";
+  shot("proven-head", "before", 2, () => ({ view: whole, cam: { sel: leftovers, text: "Leftover", z: 1.32, ay: 0, sy: 0.24 }, caption: cap.proven }));
+  shot("proven-shot", "before", 3, () => ({ view: whole, cam: { sel: "article.is-proven figure", text: "step 2", z: 1.32, tall: 0.88, rot: -1.5 } }), { sound: "paper" });
+  if (meta.arguable) shot("arguable", "before", 3.4, () => ({ cam: { sel: "article.is-arguable", z: 1.35, ay: 0.3, sy: 0.4 }, caption: cap.arguable }));
 
   // 5. Fixed, looked at again. No caption: the pages say it.
   shot("old-page", "fixture-before", 1.5, () => ({}), { sound: "paper" });
@@ -216,7 +267,7 @@ export function timeline(meta, words) {
   }));
   // The quiet beat: the new letter, nothing on it yet, and no sound.
   stampAt(1.7);
-  shot("new-letter", "after", 3.4, (u) => ({ stampMs: landing(u, 1.7), cam: { sel: ".verdict", z: 1.34, sy: 0.62 } }), { sound: "none" });
+  shot("new-letter", "after", 3.4, (u) => ({ stampMs: landing(u, 1.7), hide: ".untested", cam: { sel: ".verdict", z: 1.34, sy: 0.62 } }), { sound: "none" });
   shot("new-opening", "after", 2.2, () => ({ cam: { sel: OPEN, z: 2.1, width: 400, rot: -1.5, sy: 0.82 } }));
   shot("since", "after", 2.8, () => ({ cam: { sel: ".history", z: 1.8, width: 500, sy: 0.45 } }), { sound: "paper" });
 
@@ -227,7 +278,7 @@ export function timeline(meta, words) {
 
   // 7. The cabinet, then the name and the empty address.
   sounds.push({ t: t + 0.05, kind: "drawer" });
-  shot("cabinet", "cabinet", 2.4, () => ({ cam: { sel: ".cabinet", z: 1.35, ay: 0.35, sy: 0.45 }, caption: cap.cabinet }), { sound: "none" });
+  shot("cabinet", "cabinet", 2.4, () => ({ cam: { sel: ".cabinet", z: 1, ay: 0, sy: 0.05 }, caption: cap.cabinet }), { sound: "none" });
   shot("files", "cabinet", 2, () => ({ cam: { sel: ".files", z: 1.9, width: 470, ay: 0.3, sy: 0.45, rot: 1.5 } }));
   shot("end", "end", 3.6, () => ({ cam: { sel: ".name", z: 1.1, sy: 0.42 } }), { sound: "none" });
 
@@ -288,9 +339,11 @@ export async function render({ take, meta, words, out }) {
       const key = JSON.stringify([s.scene, state]);
       if (key !== last) {
         const page = await set.scene(s.scene);
-        await page.evaluate(apply, state).catch((error) => {
+        const hidden = await page.evaluate(apply, state).catch((error) => {
           throw new Error(`shot ${s.name}: ${error.message}`);
         });
+        s.hidden ??= new Set();
+        for (const words of hidden) s.hidden.add(words);
         frame = await page.screenshot({ type: "jpeg", quality: 95 });
         last = key;
       }

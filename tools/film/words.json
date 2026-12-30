@@ -16,6 +16,15 @@
     { "say": "Memory is kept on disk.", "file": "src/memory.ts", "find": "CREATE TABLE", "lines": 4 },
     { "say": "Wakes itself to review itself.", "file": "deploy/80-automation.sh", "find": "automations create", "lines": 2 }
   ],
+  "live": {
+    "howLabel": "",
+    "how": [
+      { "say": "Opens links on a second Sprite with no keys.", "file": "deploy/00-create.sh", "find": "exists \"$RUNNER\"", "lines": 1 },
+      { "say": "Wiped after every visit: 4.6 to 5.1\u00a0s, measured.", "file": "src/remote.ts", "find": "async function restore", "lines": 6 },
+      { "say": "Memory on disk.", "file": "src/memory.ts", "find": "CREATE TABLE", "lines": 4 },
+      { "say": "Reviews itself every three hours.", "file": "deploy/80-automation.sh", "find": "automations create", "lines": 2 }
+    ]
+  },
   "name": "Unfortunately",
   "address": ""
 }

@@ -341,3 +341,18 @@ describe("in a real browser", () => {
     await tab.close();
   });
 });
+
+test("our test page: two fixed addresses, and one that only a file in the data folder can change", async () => {
+  const s = await site();
+  const before = await s.get("/test-page");
+  assert.match(before.body, /\[recipient name\]/);
+  assert.match(before.headers.get("content-security-policy")!, /script-src 'unsafe-inline'/);
+  assert.equal((await s.get("/test-page/before")).body, before.body);
+  const fixed = (await s.get("/test-page/after")).body;
+  assert.doesNotMatch(fixed, /\[recipient name\]/);
+  await writeFile(join(s.dataDir, "test-page-fixed"), "");
+  assert.equal((await s.get("/test-page")).body, fixed);
+  assert.equal((await s.get("/test-page/before")).body, before.body);
+  assert.equal((await s.get("/test-page/before.html")).status, 404);
+  await s.close();
+});

@@ -2,12 +2,14 @@
 //
 //   On this machine (starts the site and our test page; needs a model):
 //     MODEL_BASE_URL=... MODEL_NAME=... node tools/film/build.mjs
-//   From a live site, with our test page hosted somewhere public:
-//     node tools/film/build.mjs --base https://site --link https://page --fix "command that fixes the page"
-//     (--page https://page if this machine reaches the test page at another address than the site does.
-//     The cabinet shot needs at least one letter filed on that site.)
+//   From a live site, which serves our test page itself at /test-page:
+//     node tools/film/build.mjs --base https://site --fix "command that puts the fixed page in place" --live
+//     (--link for a test page hosted elsewhere, --page if this machine reaches it at another address
+//     than the site does. The cabinet shot needs at least one letter filed on that site.)
 //   Frames and sound again from the last take:
 //     node tools/film/build.mjs --render-only
+//
+// --live swaps the "how it works" shots to the wording for a running site. Off by default.
 //
 // Output goes to loop/film.
 import { execFileSync, spawn } from "node:child_process";
@@ -22,7 +24,7 @@ import { soundtrack } from "./sound.mjs";
 const { values: args } = parseArgs({
   options: {
     base: { type: "string" }, link: { type: "string" }, page: { type: "string" }, fix: { type: "string" },
-    "render-only": { type: "boolean" }, out: { type: "string" },
+    "render-only": { type: "boolean" }, live: { type: "boolean" }, out: { type: "string" },
   },
 });
 const repo = fileURLToPath(new URL("../../", import.meta.url));
@@ -49,10 +51,21 @@ if (!args["render-only"]) {
   await rm(take, { recursive: true, force: true });
   await mkdir(take, { recursive: true });
   if (args.base) {
-    if (!args.link) throw new Error("--base needs --link, the public address of our test page");
-    const fix = args.fix ? async () => void execFileSync(args.fix, { shell: true, stdio: "inherit" }) : undefined;
-    if (!fix) throw new Error("--base needs --fix, a command that puts the fixed test page in place");
-    await capture({ base: args.base, link: args.link, fixturePage: args.page ?? args.link, fix, take });
+    if (!args.fix) throw new Error("--base needs --fix, a command that puts the fixed test page in place");
+    const root = args.base.replace(/\/$/, "");
+    const link = args.link ?? `${root}/test-page`;
+    const fixturePage = args.page ?? link;
+    const unfixed = async () => (await (await fetch(fixturePage)).text()).includes("[recipient name]");
+    // Both are cheaper to find out now than after a run.
+    if (!await unfixed()) throw new Error(`${fixturePage} does not show the unfixed test page. Remove the test-page-fixed file from the site's data folder first.`);
+    const drawer = await (await fetch(`${root}/cabinet`)).text();
+    if (!drawer.includes('class="files"')) throw new Error("the filing cabinet on that site is empty. It needs one letter about the project first.");
+    if (args.live && !drawer.includes("on schedule")) console.warn("WARNING: no letter in the cabinet was filed on schedule, so the fourth 'how it works' shot is not yet shown to be true.");
+    const fix = async () => {
+      execFileSync(args.fix, { shell: true, stdio: "inherit" });
+      if (await unfixed()) throw new Error("the --fix command ran and the test page is still unfixed");
+    };
+    await capture({ base: root, link, fixturePage, fix, take });
   } else {
     const local = await localStack();
     try {
@@ -72,7 +85,12 @@ const need = (ok, what) => {
   if (!ok) throw new Error(`this take cannot be used: ${what}. Run the build again.`);
 };
 need(before.includes("stamp-declined") && before.includes('class="opening">Unfortunately'), "the first letter does not open with Unfortunately");
-need(before.includes("is-proven") && before.includes("is-arguable"), "the first letter lacks a proven or an arguable reason");
+need(before.includes("is-proven"), "the first letter lacks a proven reason");
+// Opinions are the model's to give. Without one the film goes on, a shot shorter.
+need(!meta.after.steps.some((s) => /failed|did not work/.test(s.text)), "a step failed on the fixed page");
+meta.arguable = before.includes("is-arguable");
+if (!meta.arguable) console.warn("The first letter has no Arguable reason: that shot is left out.");
+if (args.live) Object.assign(words, words.live);
 need(!after.includes('class="opening">Unfortunately'), "the second letter still opens with Unfortunately");
 need(/<li>Fixed \(I ran the same check again/.test(after), "the second letter does not say anything was fixed");
 need((await page("hackathon")).includes("Regrettably, we are still arguing about this one."), "the hackathon letter has changed");
@@ -103,5 +121,7 @@ await writeFile(join(film, "credits.txt"), [
   "",
 ].join("\n"));
 await writeFile(join(film, "timeline.txt"), line.shots.map((s) => `${s.from.toFixed(1)}-${s.to.toFixed(1)}  ${s.name}`).join("\n"));
+// What the camera had to leave out, so that no word is half shown. For checking the frames.
+await writeFile(join(film, "hidden.txt"), line.shots.map((s) => `${s.name}: ${[...(s.hidden ?? [])].join(" | ")}`).join("\n"));
 await rm(silent);
 console.log(`${final}: ${line.seconds.toFixed(1)} s, ${((await stat(final)).size / 1e6).toFixed(1)} MB`);

@@ -1,7 +1,7 @@
 // The site: a form, a waiting page fed by real step events, the letters and the cabinet.
 // npm start   (PORT 8080, HOST 127.0.0.1)
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -69,7 +69,7 @@ export function readBlank(input: string): Typed {
 
 const TYPES: Record<string, string> = {
   css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", svg: "image/svg+xml",
-  ttf: "font/ttf", txt: "text/plain; charset=utf-8", png: "image/png", jpg: "image/jpeg",
+  ttf: "font/ttf", html: "text/html; charset=utf-8", txt: "text/plain; charset=utf-8", png: "image/png", jpg: "image/jpeg",
 };
 
 const HEADERS = {
@@ -124,6 +124,22 @@ export function createSite(options: SiteOptions) {
     html(res, 404, noticePage(originOf(req), "No such letter", [
       "The Department has nothing filed at this address. It may have been a typing mistake, or an old letter that was cleared out to make room.",
     ]));
+
+  /**
+   * Our own test page, for showing a letter and then "I fixed it" on the live site. The address
+   * under review changes only when a file is put in the data folder by hand: no request can do it.
+   */
+  async function testPage(res: ServerResponse, path: string): Promise<boolean> {
+    const fixed = path === "/test-page/after" || (path === "/test-page" && existsSync(join(dataDir, "test-page-fixed")));
+    const body = await readFile(join(publicDir, "test-page", fixed ? "after.html" : "before.html")).catch(() => null);
+    if (!body) return false;
+    res.writeHead(200, {
+      ...HEADERS, "content-type": TYPES.html!, "cache-control": "no-store", "x-robots-tag": "noindex, nofollow",
+      // The page carries its own styles and script, unlike every page of the site itself.
+      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+    }).end(body);
+    return true;
+  }
 
   async function submit(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const origin = originOf(req);
@@ -239,6 +255,8 @@ export function createSite(options: SiteOptions) {
     if (path === "/health") return void res.writeHead(200, { "content-type": "application/json" }).end('{"ok":true}');
     if (path === "/review") return void res.writeHead(303, { location: "/" }).end();
     if (path === "/cabinet") return html(res, 200, cabinetPage(origin, await cabinet(dataDir)));
+
+    if (/^\/test-page(\/(before|after))?$/.test(path) && await testPage(res, path)) return;
 
     // Two saved letters: our own test page, and the one we wrote to this hackathon.
     const saved = path === "/example" ? "example" as const : path === "/hackathon" ? "hackathon" as const : null;
