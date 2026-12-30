@@ -38,6 +38,9 @@ export const LIMITS = {
   /** A first screen still empty now is a reason. */
   blankMs: 10_000,
   linksMs: 16_000,
+  /** The extra looks give up here, so the letter stays inside a minute. */
+  looksUntilMs: 40_000,
+  looksAtLeastMs: 8_000,
   screenshots: 12,
   bytes: 25 * 1024 * 1024,
 };
@@ -540,8 +543,17 @@ export async function run(options: RunOptions): Promise<RunResult> {
     const whyNot = (host: string) => [...proxy.refusals].reverse().find((r) => r.host === host)?.kind;
     const failed = () => null;
     const linking = checkLinks(context, links, whyNot, photo, Date.now() + limits.linksMs).catch(failed);
-    const phoneContext = newContext(context.browser()!, "phone");
-    const phoning = phoneContext.then((phone) => checkPhone(phone, homeUrl, photo)).catch(failed);
+    /** Whatever is not done in time is "not tested". */
+    const within = <T>(work: Promise<T>): Promise<T | null> => Promise.race([
+      work.catch(failed),
+      sleep(Math.max(limits.looksAtLeastMs, started + limits.looksUntilMs - Date.now()), null, { ref: false }),
+    ]);
+    const phoneContext = newContext(context.browser()!, "phone").then(async (phone) => {
+      // Software 3D in a second tab would starve everything else.
+      if (had3d) await phone.addInitScript(() => { (globalThis as unknown as { __ufStill: boolean }).__ufStill = true; });
+      return phone;
+    });
+    const phoning = within(phoneContext.then((phone) => checkPhone(phone, homeUrl, photo)));
 
     // What appears later counts too, and is photographed while it is still there.
     const shown = new Set([...asFirstSeen.lines, ...home.snap.lines]);
@@ -569,11 +581,11 @@ export async function run(options: RunOptions): Promise<RunResult> {
     if (english) result.page = pageText(reads, firstShot.file);
 
     if (result.checks.blank_start !== "found") result.checks.blank_start = "not_found";
-    const linked = await linking;
+    const linked = await within(linking);
     const phoned = await phoning;
-    const head = await checkHead(context, home.page).catch(failed);
-    const pictures = await checkPictures(context, home.page, photo).catch(failed);
-    await phoneContext.then((phone) => phone.close()).catch(() => {});
+    const head = await within(checkHead(context, home.page));
+    const pictures = await within(checkPictures(context, home.page, photo));
+    phoneContext.then((phone) => phone.close()).catch(() => {});
     if (timedOut) throw new Error("time limit");
     /** Files what was found, or marks the check as passed or not tried. */
     const settle = async (check: Check, tested: boolean, found: Finding[], action: string, why: string) => {

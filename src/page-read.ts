@@ -206,8 +206,19 @@ export async function readPage(page: Page): Promise<Snapshot> {
       };
     });
 
+    // A link drawn inside an SVG has no plain address of its own.
+    const address = (el: Element): string => {
+      const href = (el as HTMLAnchorElement).href as unknown;
+      if (typeof href === "string") return href;
+      try {
+        return new URL(el.getAttribute("href")!, el.baseURI).href;
+      } catch {
+        return "";
+      }
+    };
+
     const links = all("a[href]").slice(0, 200).map((el) => ({
-      href: (el as HTMLAnchorElement).href.slice(0, 500),
+      href: address(el).slice(0, 500),
       text: clip((el as HTMLElement).innerText || el.getAttribute("aria-label") || el.textContent, 80),
       visible: visible(el),
     }));
