@@ -2,52 +2,58 @@
 
 The agent that writes your rejection letter before the judges do.
 
-- Live: TO FILL
+- Live: https://control-casia.sprites.app
 - Video: TO FILL
 
-## The story
+I lost two contests this month and learned why too late. So I built an agent that rejects me first.
 
-I lost two contests this month. Both times I found out what was wrong when it was too late. So I built an agent that rejects me first.
+## What it is
 
-You paste a public link into a letter. A clerk opens it in a real browser, tries it the way a tired judge would, and writes back from the Department of Regret on Form U-1: Unfortunately.
+Paste a public link. A clerk tries it in a real browser like a tired judge and writes your rejection letter.
 
-One of my own entries still had `[your similar project]` sitting in its demo. Its real judges had complained about exactly that. This found it and put a red ring round it.
+## Try it in 20 seconds
 
-## How it decides
+Open the live site and read "the letter we wrote to this hackathon". It is saved, so it opens at once.
 
-Every reason is marked one of two ways.
+With more time, submit `https://control-casia.sprites.app/test-page` with "This is my project" ticked. It is our own page, broken on purpose. A sign in page means the site is not public yet.
 
-**PROVEN** comes from code. Each has a receipt: the words seen or the value measured, the step, and usually a screenshot. Worst first, three at most:
+## PROVEN and ARGUABLE
 
-- a first screen still empty after ten seconds, on two visits
-- no way to try the thing without an account or payment
-- the same question asked again after a good answer, or nonsense that gets a pass
-- a link on the first page that opens an error page, or a code link to a repository that is private or missing
+**PROVEN** comes from code, with a receipt. Worst first, three at most:
+
+- the same question asked again after a good answer, or nonsense that gets a pass (only when you let it press)
 - template text left showing
-- a page wider than a phone screen, or words cut off on one
+- no way to try the thing without an account or payment
+- a first screen still empty after ten seconds, on two visits
+- a dead link on the first page, or a private or missing code repository
+- a page wider than a phone, or words cut off on one
 - a picture that did not load
-- a template's tab title or icon, and a shared link with no title or picture of its own. These two are small: on their own they never earn an "Unfortunately".
+- a template's tab title or icon, or no share title and picture. These two alone never earn an "Unfortunately".
 
-**ARGUABLE** is the clerk's opinion, from a language model that reads the page. Code keeps a reason only if it quotes words really on the page or names a step that really happened. Then a second call argues your side; an exact quote elsewhere that answers the complaint removes it.
+**ARGUABLE** is a language model's opinion, filling only places proof left free. Code keeps one only if it quotes the page or names a real step. A second call looks for words that already answer it.
 
-If nothing holds up, the letter says so. What it could not test is listed as not tested, never as fine. On your own project you can let it type and press. It avoids password, email and card fields, and buttons that send, buy, sign up or delete.
+What could not be tested is listed as not tested, never as fine.
 
-## Why this needs a Sprite
+## Why two Sprites and a connector
 
-Tried on two real Sprites on 30 December 2026. Restoring the runner from the control, through a connector, **has not been tried yet**: restores there were run by hand.
+- Strangers' pages are untrusted, so only the **runner** opens them. It holds no key. Its browser is sandboxed and a firewall rule leaves it one way out: a proxy that refuses private addresses.
+- The **control** serves the site, keeps memory on disk and checks whatever the runner sends back.
+- The model key stays off both machines: a Sprites **connector** adds it, for the control only.
+- After each run the control restores the runner to a clean checkpoint through a second connector, or refuses visitor links. Restores by hand took 4.6 to 5.1 seconds. **Through the connector: not tried as of 30 December 2026.**
+- A script sets a self review every three hours. Not yet run by that date.
 
-| The need | What the code does |
-|---|---|
-| Strangers' pages are untrusted | Only a separate runner opens them. It holds no key and the model connector refuses it. The control rebuilds and size checks what it sends back. |
-| The browser should have one way out | A firewall rule lets the browser reach only a checking proxy, which refuses private addresses. The browser is sandboxed and cannot use sudo or the Sprite's local socket. Without the rule, visitor links are refused. |
-| Nothing should carry over between visitors | The runner is restored to a checkpoint named `clean` after each run. If that fails, visitor links are refused. |
-| The model key should stay off the machine | The code sends no key; the Sprites Gemini connector adds it, for the control only. |
-| It should sleep when nobody is there | A test checks that no timers or open streams remain after a run. |
-| It reviews itself | A script sets an automation for every three hours. |
+## What is weak
+
+- The opinions. In my own judging, roughly one weak or wrong opinion for every one or two letters, using small models.
+- Free model quota is small. When it runs out, the letter says the opinion desk has closed.
+- Most ordinary pages get little. Of 28 real pages, 14 got only "no share title or picture".
+- The phone, picture and blank screen checks have fired only on our test pages.
+- A break out of Chromium's sandbox is not covered.
+- Sign ins, payments and uploads stop it. It reads English, in Chromium only. A restart loses runs in progress.
 
 ## Run it
 
-Needs Node 22.18 or newer.
+Node 22.18 or newer.
 
 ```
 npm ci
@@ -55,24 +61,4 @@ npx playwright install chromium
 npm start
 ```
 
-Then open http://127.0.0.1:8080. For opinions, set `MODEL_BASE_URL` and `MODEL_NAME`; without them letters hold only what code proved. A base ending in `/v1beta` is spoken to as Gemini, anything else as OpenAI compatible chat completions. `MODEL_NAME` may list several models, tried in turn when one is busy, broken or slow. Each is used at most `MODEL_DAILY_LIMIT` times a day (450). When there are several, the last writes no opinions: it only takes the second look. Letters about this project are code checks alone and call no model.
-
-`npm test` runs the tests. For two Sprites, log in with `flyctl auth login`, then from a Bash shell (Git Bash on Windows) run `bash deploy/all.sh`, make the restore token and its connector, and run `bash deploy/finish.sh`. It opens the site only after a restore has worked. `deploy/sprite/prove-network.sh` and `prove-browser.mjs` check the fence on the runner.
-
-## What I learned
-
-- A real quote can sit inside a wrong complaint. Code can check words, not reasoning.
-- My page reader once dropped a space between two words. That would have accused someone of a typo they never made.
-- Some demos type themselves after the page loads. Reading once misses them.
-- The model did not know today's date, and called a future deadline past.
-- Telling a model how to phrase things changes what it complains about.
-
-## Known limits
-
-- The opinions are the weak part. On eleven pages I counted roughly one weak or wrong opinion for every one or two letters, by my own judgement, using a small model.
-- On Gemini's free tier the better Flash models allow about 20 calls a day each and are often busy. When none can answer, the letter says the opinion desk has closed and stands on what code proved. The small model no longer writes opinions: on eleven saved pages I counted 6 of its 9 weak or wrong.
-- The fence stops web pages. A flaw that breaks out of Chromium's sandbox is not covered.
-- Sign ins, payments and uploads stop it.
-- It reads English. It has only been checked in Chromium.
-- A restart loses runs in progress.
-- Links with a query string are not compared with earlier letters.
+Open http://127.0.0.1:8080. Opinions need `MODEL_BASE_URL` and `MODEL_NAME`. `npm test` runs the tests. Deploy with `deploy/all.sh`, then the restore connector, then `deploy/finish.sh`.
