@@ -307,3 +307,16 @@ test("the disagreement heading needs two checked phrases, not only the judge's w
   assert.equal(disagrees("contradiction", 'My eye stayed on "Testnet only".', "Testnet only"), false);
   assert.equal(disagrees("generic_words", 'I read "powerful" and "lightweight" and got no measure.', "powerful and lightweight"), false);
 });
+
+test("a sentence cut off by a stray quote mark is dropped", async () => {
+  const { verdict } = await sit([reason({ feeling: "My eye went from " })]);
+  assert.equal(verdict.reasons.length, 0);
+  assert.equal(verdict.dropped[0]!.why, "the sentence is cut off");
+});
+
+test("a network error quoted inside the sentence is dropped, as a quoted one is", async () => {
+  const result = page();
+  result.page!.lines.push("None of the network servers answered.");
+  const { verdict } = await sit([reason({ feeling: 'Why does "None of the network servers answered" greet me?' })], result);
+  assert.equal(verdict.dropped[0]!.why, "about loading or the network, which may be our connection");
+});

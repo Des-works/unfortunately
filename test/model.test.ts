@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, test } from "node:test";
-import { chatModel, DaySpent } from "../src/model.ts";
+import { chatModel, DaySpent, spareOnly } from "../src/model.ts";
 
 type Seen = { url: string; body: Record<string, any> };
 /** Status to answer with for each model; "hang" never answers. */
@@ -46,7 +46,7 @@ test("a v1beta base is spoken to as generateContent, with the JPEG and nothing e
   assert.deepEqual(seen[0]!.body, {
     systemInstruction: { parts: [{ text: "be a judge" }] },
     contents: [{ role: "user", parts: [{ text: "the page" }, { inlineData: { mimeType: "image/jpeg", data: Buffer.from("jpeg").toString("base64") } }] }],
-    generationConfig: { responseMimeType: "application/json", maxOutputTokens: 2048 },
+    generationConfig: { responseMimeType: "application/json", maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: "low" } },
   });
 });
 
@@ -83,4 +83,19 @@ test("a model at its daily count is passed over, and the count starts again at P
   assert.equal(seen.length, 2);
   now = new Date("2026-12-30T09:00:00Z");
   assert.equal((await model.ask(ask)).text, `{"by":"a"}`);
+});
+
+test("the last model is left time when those ahead of it hang", async () => {
+  reset({ a: "hang", b: "hang" });
+  const out = await chatModel(base, "a,b,c").ask({ ...ask, timeoutMs: 1000 });
+  assert.equal(out.text, `{"by":"c"}`);
+  assert.deepEqual(seen.map((s) => /models\/([^:]+):/.exec(s.url)![1]), ["a", "c"]);
+});
+
+test("our own letters and the second look use only the last model", async () => {
+  reset();
+  assert.equal((await spareOnly(chatModel(base, "a,b,c"))!.ask(ask)).text, `{"by":"c"}`);
+  assert.equal((await chatModel(base, "a,b,c").ask({ ...ask, spare: true })).text, `{"by":"c"}`);
+  assert.equal(seen.length, 2);
+  assert.equal(spareOnly(null), null);
 });

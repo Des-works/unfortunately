@@ -24,7 +24,8 @@ trap 'rm -f "$settings"' EXIT
   if [ -n "$reset" ]; then echo "UF_RESET_URL=$reset/v1/sprites/$RUNNER/restore"; fi
   if [ -z "${NO_MODEL:-}" ] && [ -n "$model" ]; then
     echo "MODEL_BASE_URL=$model/v1beta"
-    echo "MODEL_NAME=${MODEL_NAME:-gemini-3.5-flash-lite,gemini-3.1-flash-lite}"
+    # Best first. The last has the most calls a day, and our own letters use only it.
+    echo "MODEL_NAME=${MODEL_NAME:-gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash,gemini-3.1-flash-lite}"
   fi
 } > "$settings"
 

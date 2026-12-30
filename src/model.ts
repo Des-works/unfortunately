@@ -10,10 +10,14 @@ export interface Usage {
 export interface Ask {
   system: string;
   text: string;
+  /** The shape of the JSON wanted, in Gemini's schema form. Others are only asked for JSON. */
+  schema?: object;
   /** A JPEG. */
   image?: Buffer;
   /** For the whole ask, every model tried. */
   timeoutMs: number;
+  /** Small work: only the last model on the list, the one with calls to spare. */
+  spare?: boolean;
 }
 
 export interface Model {
@@ -64,7 +68,7 @@ function chatCall(base: string, name: string, { system, text, image }: Ask): Cal
   };
 }
 
-function geminiCall(base: string, name: string, { system, text, image }: Ask): Call {
+function geminiCall(base: string, name: string, { system, text, image, schema }: Ask): Call {
   const parts: object[] = [{ text }];
   if (image) parts.push({ inlineData: { mimeType: "image/jpeg", data: image.toString("base64") } });
   return {
@@ -73,8 +77,8 @@ function geminiCall(base: string, name: string, { system, text, image }: Ask): C
     body: {
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: "user", parts }],
-      // The limit counts thinking as well as the answer.
-      generationConfig: { responseMimeType: "application/json", maxOutputTokens: 2048 },
+      // A little thought first. The limit counts thinking as well as the answer.
+      generationConfig: { responseMimeType: "application/json", responseSchema: schema, maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: "low" } },
     },
     read(reply) {
       const body = reply as {
@@ -135,14 +139,14 @@ export function chatModel(baseUrl: string, names: string, options: ModelOptions 
         today = date;
         calls.clear();
       }
-      const open = list.filter((n) => (calls.get(n) ?? 0) < limit);
+      const open = list.slice(request.spare ? -1 : 0).filter((n) => (calls.get(n) ?? 0) < limit);
       const deadline = Date.now() + request.timeoutMs;
+      // The models ahead of the last share three fifths of the time; the rest is kept for it.
+      const ahead = deadline - request.timeoutMs * 0.4;
       let failure: Error = new DaySpent();
       for (const [i, name] of open.entries()) {
-        const left = deadline - Date.now();
-        if (left <= 0) break;
-        // While another model waits behind it, one may not take all the time.
-        const share = i < open.length - 1 ? Math.ceil(left * 0.6) : left;
+        const share = Math.ceil((i < open.length - 1 ? ahead : deadline) - Date.now());
+        if (share <= 0) continue;
         calls.set(name, (calls.get(name) ?? 0) + 1);
         try {
           return await send(build(base, name, request), share);
@@ -155,6 +159,9 @@ export function chatModel(baseUrl: string, names: string, options: ModelOptions 
     },
   };
 }
+
+/** For our own letters: they leave the better models' daily calls to visitors. */
+export const spareOnly = (model: Model | null): Model | null => model && { ask: (request) => model.ask({ ...request, spare: true }) };
 
 /** MODEL_BASE_URL and MODEL_NAME. Without both there is no model. MODEL_DAILY_LIMIT is optional. */
 export function modelFromEnv(env: NodeJS.ProcessEnv = process.env): Model | null {
