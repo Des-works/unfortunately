@@ -537,8 +537,8 @@ export async function run(options: RunOptions): Promise<RunResult> {
     } else result.checks.untestable = "not_found";
 
     if (options.mode === "look") {
-      note("stuck", "look only: I did not type or press anything");
-      note("all_clear", "look only: I did not type or press anything");
+      note("stuck", "I only looked, so I did not type or press anything");
+      note("all_clear", "I only looked, so I did not type or press anything");
     } else if (!english) {
       note("stuck", "the page is not in English");
       note("all_clear", "the page is not in English");

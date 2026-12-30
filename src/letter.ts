@@ -5,7 +5,7 @@ import type { History } from "./memory.ts";
 import { clerkRemark } from "./remark.ts";
 import type { Outcome, Remarker } from "./remark.ts";
 import { CHECKS, clean } from "./types.ts";
-import type { Box, Check, Evidence, RunResult } from "./types.ts";
+import type { Box, Check, Evidence, RunResult, Status } from "./types.ts";
 
 export const CLERK = "P. Nettlewick, Junior Clerk";
 
@@ -17,6 +17,23 @@ export const TITLES: Record<Check, string> = {
 };
 
 const SETUP = "The Department has noted the following.";
+
+/** One line for each different reason for not testing, naming every check it covers. */
+export function untestedLines(checks: Record<Check, Status>, notes: Partial<Record<Check, string>>): string[] {
+  const byWhy = new Map<string, Check[]>();
+  for (const check of CHECKS) {
+    if (checks[check] !== "not_tested") continue;
+    const why = clean(notes[check] ?? "not tried");
+    byWhy.set(why, [...(byWhy.get(why) ?? []), check]);
+  }
+  return [...byWhy].map(([why, covered]) => {
+    const [first, ...rest] = covered.map((c) => TITLES[c]);
+    const others = rest.map((t) => t[0]!.toLowerCase() + t.slice(1));
+    const last = others.pop();
+    const names = last ? `${[first, ...others].join(", ")} and ${last}` : first;
+    return `${names}: ${why}.`;
+  });
+}
 
 function fact(e: Evidence): string {
   switch (e.check) {
@@ -216,9 +233,7 @@ export async function composeLetter(
 
   if (!["refused", "crashed", "closed"].includes(r.kind)) {
     if (opened || r.kind === "github" || r.cut_short) {
-      for (const check of CHECKS) {
-        if (r.checks[check] === "not_tested") letter.untested.push(`${TITLES[check]}: ${clean(r.notes[check] ?? "not tried")}.`);
-      }
+      letter.untested.push(...untestedLines(r.checks, r.notes));
     } else letter.untested.push("All of my checks.");
     letter.untested.push("Anything behind a sign in, a payment or a file upload.");
   }

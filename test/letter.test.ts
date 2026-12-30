@@ -1,4 +1,4 @@
-import { projectName } from "../src/letter.ts";
+import { projectName, untestedLines } from "../src/letter.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { safeToPress, judgeStuck, judgeAllClear } from "../src/checks/press.ts";
@@ -163,4 +163,11 @@ test("the applicant is greeted by name only when the title gives a clean one", (
   for (const title of ["", "Home", "Just a moment...", "Click here to win a free prize now", "x".repeat(200), "<script>alert(1)</script>", "evil.com", "404"]) {
     assert.equal(projectName(title, "https://a.example/"), undefined, title);
   }
+});
+
+test("checks left out for the same reason are said once", () => {
+  const why = "I only looked, so I did not type or press anything";
+  const checks = { stuck: "not_tested", all_clear: "not_tested", untestable: "found", leftovers: "not_found" } as const;
+  assert.deepEqual(untestedLines(checks, { stuck: why, all_clear: why }), [`Asking for the same thing again and passing nonsense: ${why}.`]);
+  assert.deepEqual(untestedLines(checks, { stuck: why }), [`Asking for the same thing again: ${why}.`, "Passing nonsense: not tried."]);
 });

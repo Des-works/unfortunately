@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bareWhatIs, brief, checkAppeal, findQuote, judge, shapeOf } from "../src/judge.ts";
+import { bareWhatIs, brief, checkAppeal, disagrees, findQuote, judge, shapeOf } from "../src/judge.ts";
 import { writeLetter } from "../src/letter.ts";
 import { chatModel, modelFromEnv } from "../src/model.ts";
 import { run } from "../src/runner.ts";
@@ -297,4 +297,13 @@ test("a version number does not end a question, and a number that is gone is not
   lines.page!.lines.push("Written by gemini-3.5 today");
   const { verdict } = await sit([reason({ quote: "gemini-3.5 today", feeling: "Which writes my reply, gemini-3.5 or my number that is gone for good?" })], lines);
   assert.equal(verdict.reasons.length, 1, JSON.stringify(verdict.dropped));
+});
+
+test("the disagreement heading needs two checked phrases, not only the judge's word", () => {
+  const line = "Video demos always earn bonus points, but won't actually affect your score";
+  const pair = 'My eye went from "bonus points" to "won\'t actually affect your score" and stayed there.';
+  assert.equal(disagrees("unproven_claim", pair, line), true);
+  assert.equal(disagrees("contradiction", 'I read "Get dollars." and then "Testnet only". Which is it?', "Testnet only"), true);
+  assert.equal(disagrees("contradiction", 'My eye stayed on "Testnet only".', "Testnet only"), false);
+  assert.equal(disagrees("generic_words", 'I read "powerful" and "lightweight" and got no measure.', "powerful and lightweight"), false);
 });

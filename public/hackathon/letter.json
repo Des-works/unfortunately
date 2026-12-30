@@ -21,7 +21,7 @@
       {
         "n": 1,
         "proven": false,
-        "title": "A claim with no proof beside it",
+        "title": "The page disagrees with itself",
         "body": [
           "My eye went from \"bonus points\" to \"won’t actually affect your score\" and stayed there. A promise of points that the same line says do not count."
         ],
@@ -31,8 +31,7 @@
       }
     ],
     "untested": [
-      "Asking for the same thing again: look only: I did not type or press anything.",
-      "Passing nonsense: look only: I did not type or press anything.",
+      "Asking for the same thing again and passing nonsense: I only looked, so I did not type or press anything.",
       "Anything behind a sign in, a payment or a file upload."
     ],
     "remark": "Two clerks have stopped speaking to each other over the matter."
