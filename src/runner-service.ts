@@ -3,6 +3,7 @@
 //   PORT=3000 HOST=0.0.0.0 node src/runner-service.ts
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -23,12 +24,25 @@ export interface RunnerOptions {
 const succeeds = (file: string, args: string[]) =>
   new Promise<boolean>((done) => execFile(file, args, { timeout: 8000 }, (error) => done(!error)));
 
+/** Any local user may drive the Sprite through this socket. */
+const CONTROL_SOCKET = "/.sprite/api.sock";
+
+/**
+ * Closed to all but root. The Sprite makes the socket anew now and then, so this
+ * is done each time it is asked, not only when the service starts.
+ */
+async function socketClosed(path = CONTROL_SOCKET): Promise<boolean> {
+  if (!existsSync(path)) return true;
+  await succeeds("sudo", ["-n", "chmod", "600", path]);
+  return !await succeeds("sg", ["ufnet", "-c", `test -w ${path}`]);
+}
+
 /**
  * The browser is started through a wrapper that puts it in a group with one way
  * out. Proof: that group cannot reach a public address that we can reach.
  */
 export async function probeNetworkRule(env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
-  if (!env.UF_CHROMIUM) return false;
+  if (!env.UF_CHROMIUM || !await socketClosed()) return false;
   const connect = "timeout 5 bash -c 'exec 3<>/dev/tcp/1.1.1.1/443'";
   if (!await succeeds("sh", ["-c", connect])) return false;
   return !await succeeds("sg", ["ufnet", "-c", connect]) && await succeeds("sg", ["ufnet", "-c", "true"]);
@@ -71,6 +85,11 @@ export function createRunnerService(options: RunnerOptions = {}) {
     }
     if (busy) return void answer(res, 409, { error: "one run at a time" });
     busy = true;
+    // Once more, right before the browser starts.
+    if (process.env.UF_CHROMIUM && !await socketClosed()) {
+      busy = false;
+      return void answer(res, 503, { error: "the fence is open" });
+    }
     const outDir = await mkdtemp(join(tmpdir(), "uf-run-"));
     try {
       res.writeHead(200, { "content-type": "application/x-ndjson", connection: "close" });

@@ -14,8 +14,6 @@ table inet uf {
 }
 RULE
 then echo "network rule NOT applied" >&2; fi
-# Any local user may drive the Sprite through this socket. The browser must not.
-sudo chmod 600 /.sprite/api.sock || { echo "sprite socket left open" >&2; exit 1; }
 cd /home/sprite/app
 exec env HOST=0.0.0.0 PORT=3000 UF_CHROMIUM=/usr/local/bin/uf-chromium UF_PROXY_PORT=3128 \
   node --disable-warning=ExperimentalWarning src/runner-service.ts
