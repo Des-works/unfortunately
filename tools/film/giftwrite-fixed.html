@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GiftWrite</title>
+<style>body{font-family:Georgia,serif;margin:0;background:#fdf6ee;color:#2a1f1a}main{max-width:760px;margin:0 auto;padding:36px 24px}
+h1{font-size:40px;margin:0 0 8px}p{font-size:19px;line-height:1.5}.sample{background:#fff;border:1px solid #e3d3c0;padding:12px 18px;border-radius:8px}
+textarea{width:100%;height:90px;font:17px Georgia,serif;padding:8px;box-sizing:border-box}button{margin-top:10px;font-size:18px;padding:10px 18px;background:#7a2e1d;color:#fff;border:0;border-radius:6px}</style></head>
+<body><main>
+<h1>GiftWrite writes the card for your present</h1>
+<p>Say who it is for and get a short note to copy onto the card. No account needed.</p>
+<div class="sample"><p>Sample note: Dear Grandma, every time I see this scarf I will think of you.</p></div>
+<form id="f"><p><label for="who">Tell us who the gift is for. A name is enough.</label></p>
+<textarea id="who" required></textarea>
+<button type="submit">Write my note</button></form>
+<div id="out" class="sample" hidden><p></p></div>
+</main>
+<script>f.addEventListener("submit", e => { e.preventDefault();
+out.querySelector("p").textContent = "Your note: For " + who.value.trim().slice(0, 80) + ". I saw this and thought of you. Enjoy it.";
+out.hidden = false; });</script></body></html>
