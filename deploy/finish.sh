@@ -14,6 +14,6 @@ if ! on "$CONTROL" "cd $APP && set -a && . /home/sprite/control.env && set +a &&
   echo "The restore did not work, so the site stays closed. See the line starting 'restore:' above." >&2
   exit 1
 fi
-PUBLIC=1 bash 70-configure.sh
+UF_PUBLIC=1 bash 70-configure.sh
 bash 80-automation.sh
 bash 90-health.sh

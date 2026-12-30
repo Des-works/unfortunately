@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Writes the control's settings and starts it. Addresses only, never a key.
 # The gateway addresses are found by themselves. NO_MODEL=1 leaves the opinion
-# desk closed. The address stays private unless PUBLIC=1.
+# desk closed. The address stays private unless UF_PUBLIC=1.
 source "$(dirname "$0")/env.sh"
 
 checkpoint=$(clean_checkpoint)
@@ -30,7 +30,7 @@ trap 'rm -f "$settings"' EXIT
 
 fly sprites file push -o "$ORG" -s "$CONTROL" -p "$(local_path "$settings")" /tmp/uf/control.env
 on "$CONTROL" "cp /tmp/uf/control.env /home/sprite/control.env"
-if [ -n "${PUBLIC:-}" ]; then auth=public; else auth=sprite; fi
+if [ "${UF_PUBLIC:-}" = 1 ]; then auth=public; else auth=sprite; fi
 fly sprites config update -o "$ORG" "$CONTROL" --url-auth "$auth"
 fly sprites services register -o "$ORG" "$CONTROL" http --port 8080 --protocol http --restart always -- bash $APP/deploy/sprite/control-service.sh
 fly sprites services restart -o "$ORG" "$CONTROL" http
