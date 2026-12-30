@@ -61,7 +61,7 @@ Then open http://127.0.0.1:8080. For opinions, set `MODEL_BASE_URL` and `MODEL_N
 ## Known limits
 
 - The opinions are the weak part. On eleven pages I counted roughly one weak or wrong opinion for every one or two letters, by my own judgement, using a small model.
-- On Gemini's free tier the better Flash models allow about 20 calls a day each and are often busy. After that Gemini 3.1 flash lite writes, and on eleven saved pages I counted 7 of its 10 opinions weak or wrong.
+- On Gemini's free tier the better Flash models allow about 20 calls a day each and are often busy. After that Gemini 3.1 flash lite writes, and on eleven saved pages I counted 6 of its 9 opinions weak or wrong.
 - The fence stops web pages. A flaw that breaks out of Chromium's sandbox is not covered.
 - Sign ins, payments and uploads stop it.
 - It reads English. It has only been checked in Chromium.
