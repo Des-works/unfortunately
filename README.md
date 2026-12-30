@@ -25,14 +25,14 @@ If nothing holds up, the letter says so. What it could not test is listed as not
 
 ## Why this needs a Sprite
 
-The deploy scripts are checked against the command line help and **have not been run on a Sprite yet**.
+Tried on two real Sprites on 30 December 2026. Restoring the runner from the control, through a connector, **has not been tried yet**: restores there were run by hand.
 
 | The need | What the code does |
 |---|---|
-| Strangers' pages are untrusted | Only a separate runner opens them. It holds no key, and the control rebuilds and size checks what it sends back. |
-| The browser should have one way out | A firewall rule lets the browser reach only a checking proxy. Without it, visitor links are refused. |
+| Strangers' pages are untrusted | Only a separate runner opens them. It holds no key and the model connector refuses it. The control rebuilds and size checks what it sends back. |
+| The browser should have one way out | A firewall rule lets the browser reach only a checking proxy, which refuses private addresses. The browser is sandboxed and cannot use sudo or the Sprite's local socket. Without the rule, visitor links are refused. |
 | Nothing should carry over between visitors | The runner is restored to a checkpoint named `clean` after each run. If that fails, visitor links are refused. |
-| The model key should stay off the machine | The code sends no key; a connector is meant to add it. |
+| The model key should stay off the machine | The code sends no key; the Sprites Gemini connector adds it, for the control only. |
 | It should sleep when nobody is there | A test checks that no timers or open streams remain after a run. |
 | It reviews itself | A script sets an automation for every three hours. |
 
@@ -46,9 +46,9 @@ npx playwright install chromium
 npm start
 ```
 
-Then open http://127.0.0.1:8080. For opinions, set `MODEL_BASE_URL` and `MODEL_NAME` to an OpenAI compatible service; without them letters hold only what code proved.
+Then open http://127.0.0.1:8080. For opinions, set `MODEL_BASE_URL` and `MODEL_NAME`; without them letters hold only what code proved. A base ending in `/v1beta` is spoken to as Gemini, anything else as OpenAI compatible chat completions. `MODEL_NAME` may list several models, tried in turn when one is busy, broken or slow. Each is used at most `MODEL_DAILY_LIMIT` times a day (450).
 
-`npm test` runs the tests. For two Sprites, log in with `flyctl auth login`, then from a Bash shell (Git Bash on Windows) run `ORG=your-org bash deploy/all.sh`, make the two connectors it describes, then run `70-configure.sh`, `80-automation.sh` and `90-health.sh`.
+`npm test` runs the tests. For two Sprites, log in with `flyctl auth login`, then from a Bash shell (Git Bash on Windows) run `bash deploy/all.sh`, make the restore token and its connector, and run `bash deploy/finish.sh`. It opens the site only after a restore has worked. `deploy/sprite/prove-network.sh` and `prove-browser.mjs` check the fence on the runner.
 
 ## What I learned
 
@@ -61,8 +61,8 @@ Then open http://127.0.0.1:8080. For opinions, set `MODEL_BASE_URL` and `MODEL_N
 ## Known limits
 
 - The opinions are the weak part. On eleven pages I counted roughly one weak or wrong opinion for every one or two letters, by my own judgement, using a small model.
-- The model used in testing may not be the one in production.
-- The firewall rule and the restore have not been tried on a real Sprite.
+- With Gemini 3.5 flash lite the clerk often has no opinion at all: on eleven saved pages it gave none.
+- The fence stops web pages. A flaw that breaks out of Chromium's sandbox is not covered.
 - Sign ins, payments and uploads stop it.
 - It reads English. It has only been checked in Chromium.
 - A restart loses runs in progress.
