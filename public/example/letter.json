@@ -1,16 +1,17 @@
 {
-  "id": "1gdbJbv9mFTWibDS",
-  "at": "2026-12-30T01:44:54.792Z",
+  "id": "IAzhw9Y4l6wt0SsB",
+  "at": "2026-12-30T04:23:59.416Z",
   "origin": "owner",
   "url": "http://fixtures.test/example",
   "mode": "press",
   "size": "laptop",
   "kind": "page",
   "cut_short": false,
-  "looked": "2026-12-30 01:44 UTC, laptop screen, buttons pressed with your permission",
+  "looked": "2026-12-30 04:23 UTC, laptop screen, buttons pressed with your permission",
   "demo_links": [],
-  "duration_ms": 11193,
+  "duration_ms": 12724,
   "letter": {
+    "greeting": "Dear GiftWrite,",
     "outcome": "declined",
     "stamp": "DECLINED, WITH REGRET",
     "opening": [
@@ -84,20 +85,19 @@
       {
         "n": 3,
         "proven": false,
-        "title": "Words any product could use",
+        "title": "Something that looks unfinished",
         "body": [
-          "I read \"seamless gifting\" and then \"Thoughtful notes in one step.\" Neither line tells me what goes in, what comes out, or why I should believe either one."
+          "I would need to know what to type after \"Tell us who the gift is for\", because a name alone is not clearly enough for a note, and the page does not say what else helps."
         ],
         "receipts": [],
-        "quote": "GiftWrite unlocks seamless gifting",
-        "fix": "Replace the headline with a plain statement of what the tool does, using the page's own phrase: \"Thoughtful notes in one step.\"",
-        "wording": "GiftWrite: thoughtful notes in one step."
+        "quote": "Tell us who the gift is for",
+        "fix": "Add a line under the box saying which details about the recipient help the note, such as interests or the occasion, or say a name alone is enough."
       }
     ],
     "untested": [
       "Passing nonsense: the main action does not claim to check or verify anything.",
       "Anything behind a sign in, a payment or a file upload."
     ],
-    "remark": "The Department sends sympathies and a lukewarm mince pie."
+    "remark": "Regret has been filed in triplicate, as is traditional."
   }
 }

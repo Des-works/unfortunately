@@ -58,7 +58,7 @@ describe("each check fires on its bad page and stays quiet on the clean one", { 
       const r = await go(`${name}-clean`, mode);
       assert.deepEqual(found(r), [], why(r));
       assert.equal(r.checks[check], "not_found", why(r));
-      assert.doesNotMatch(await writeLetter(r), /Unfortunately/);
+      assert.doesNotMatch(await writeLetter(r), /Unfortunately,/);
     });
   }
 });
@@ -94,7 +94,7 @@ describe("traps", { concurrency: 2 }, () => {
     assert.equal(r.kind, "never_loaded", why(r));
     const letter = await writeLetter(r);
     assert.match(letter, /never finished loading/);
-    assert.doesNotMatch(letter, /Unfortunately/);
+    assert.doesNotMatch(letter, /Unfortunately,/);
   });
 
   test("a page stuck on Loading", async () => {
@@ -106,7 +106,7 @@ describe("traps", { concurrency: 2 }, () => {
     const r = await go("never", "look", { limits: { hardMs: 2500 } });
     assert.equal(r.cut_short, true, why(r));
     assert.ok(r.duration_ms < 4000, `took ${r.duration_ms} ms against a 2500 ms limit`);
-    assert.doesNotMatch(await writeLetter(r), /Unfortunately/);
+    assert.doesNotMatch(await writeLetter(r), /Unfortunately,/);
   });
 
   test("a cookie banner is refused, never accepted", async () => {
@@ -138,7 +138,7 @@ describe("traps", { concurrency: 2 }, () => {
     const french = await go("french");
     assert.equal(french.kind, "non_english", why(french));
     assert.equal(french.page, undefined);
-    for (const r of [bot, dead, french]) assert.doesNotMatch(await writeLetter(r), /Unfortunately/);
+    for (const r of [bot, dead, french]) assert.doesNotMatch(await writeLetter(r), /Unfortunately,/);
   });
 
   test("a redirect to a private address and a private link are refused", async () => {

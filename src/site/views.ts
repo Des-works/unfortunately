@@ -21,7 +21,7 @@ function page(origin: string, title: string, body: string, opts: { className?: s
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="description" content="Paste your project's link. A clerk tries it like a tired judge and writes your rejection letter before the judges do.">
-<meta property="og:title" content="Unfortunately: the Department of Regret">
+<meta property="og:title" content="Unfortunately (Form U-1): the Department of Regret">
 <meta property="og:description" content="The agent that writes your rejection letter before the judges do.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="${esc(origin)}/share.png">
@@ -41,6 +41,8 @@ ${opts.head ?? ""}${opts.script === false ? "" : `<script src="/app.js" defer></
 <img class="hole two" src="/art/hole.svg" alt="" width="22" height="22">
 <a class="masthead" href="/"><span class="name">The Department of Regret</span></a>
 <p class="office">Office of Advance Rejections</p>
+<p class="form-no">Form U-1: Unfortunately</p>
+<p class="what">The agent that writes your rejection letter before the judges do.</p>
 </header>
 ${body}
 <img class="ring-stain" src="/art/coffee.svg" alt="" width="150" height="150">
@@ -52,12 +54,14 @@ ${body}
 const nav = `<nav class="drawers" aria-label="Other papers">
 <a href="/">Submit a link</a>
 <a href="/example">Example letter</a>
+<a href="/hackathon">Our hackathon letter</a>
 <a href="/cabinet">Filing cabinet</a>
 </nav>`;
 
-export function homePage(origin: string, form: { error?: string; value?: string; press?: boolean } = {}): string {
-  return page(origin, "Unfortunately: your rejection letter, before the judges write it", `
+export function homePage(origin: string, form: { error?: string; value?: string; press?: boolean; closed?: string | null } = {}): string {
+  return page(origin, "Unfortunately (Form U-1): your rejection letter, before the judges write it", `
 <div class="desk">
+${form.closed ? `<p class="wrong" role="status">Visitor links are closed for now: ${esc(form.closed)}. The saved letters can still be read.</p>` : ""}
 <form class="submission" method="post" action="/review" novalidate>
 <p class="dear"><label for="link">Dear</label>
 <span class="blank"><input id="link" name="link" type="text" inputmode="url" autocomplete="url" autocapitalize="none" spellcheck="false" maxlength="2100"
@@ -65,7 +69,8 @@ export function homePage(origin: string, form: { error?: string; value?: string;
 <p class="hint">Your project's public link goes in the blank.</p>
 ${form.error ? `<p class="wrong" id="wrong" role="alert">${esc(form.error)}</p>` : ""}
 <p>We would like to reject you before the judges do. A clerk opens your project in a real browser, tries it the way a tired judge would, and writes you the rejection letter while you can still fix things.</p>
-<p>Each reason is marked <b class="tag proven">Proven</b>, with a receipt (<a href="/example">see one</a>), or <b class="tag arguable">Arguable</b>, which is the clerk's opinion. If we cannot prove a thing, we say so.</p>
+<p>Each reason is marked <b class="tag proven">Proven</b>, with a receipt, or <b class="tag arguable">Arguable</b>, which is the clerk's opinion. If we cannot prove a thing, we say so.</p>
+<p class="samples">Read one first: <a href="/example">the example on our own test page</a>, or <a href="/hackathon">the letter we wrote to this hackathon</a>.</p>
 <div class="consent">
 <input id="press" name="press" type="checkbox"${form.press ? " checked" : ""} aria-describedby="press-what">
 <label for="press">This is my project, you may press the buttons</label>
@@ -160,13 +165,17 @@ export const AWKWARD: Partial<Record<Kind | "cut_short", { subject: string; next
   never_loaded: { subject: "Still waiting", next: "Try the link on a phone using mobile data. If you are left waiting there too, start with that." },
   cookie_wall: { subject: "The cookie wall", next: "Give the banner a reject or essential only button, then send the link again." },
   crashed: { subject: "Our own equipment", next: "Send it again. This one is on us." },
+  closed: { subject: "Not open for visitors", next: "Try again later, or read one of the saved letters." },
   github: { subject: "A folder of code, not an app", next: "Send me the address where the app itself runs." },
   non_english: { subject: "A language the clerk cannot file", next: "If your judges read English, put an English version or summary on the first screen." },
   slow: { subject: "It took its time", next: "Make something readable appear sooner, even a headline, before the heavy parts arrive." },
   cut_short: { subject: "We ran out of time", next: "Send it again. If it happens twice, your page may be heavy enough to tire a judge as well." },
 };
 
-export function letterPage(origin: string, filed: Filed, where: { place: "private" | "cabinet" | "example"; shots: string }): string {
+const longDate = (at: string) =>
+  new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+export function letterPage(origin: string, filed: Filed, where: { place: "private" | "cabinet" | "example" | "hackathon"; shots: string }): string {
   const { letter } = filed;
   const awkward = AWKWARD[filed.kind] ?? (filed.cut_short ? AWKWARD.cut_short : undefined);
   const demos = filed.kind === "github" ? filed.demo_links.map((link) => `
@@ -177,21 +186,24 @@ export function letterPage(origin: string, filed: Filed, where: { place: "privat
     ? `<p class="stamped-note">Example, made on our own test page</p>`
     : where.place === "cabinet"
       ? `<p class="stamped-note">A letter the Department wrote about its own project</p>`
-      : "";
+      : where.place === "hackathon"
+        ? `<p class="stamped-note">The letter we wrote to this hackathon</p>
+<p class="hint">We entered it and we like it. The page was read on ${longDate(filed.at)}. This is the fairest of five fresh runs, and we checked what it says against the page ourselves.</p>`
+        : "";
   const after = where.place === "private" ? `
 <div class="actions">
 <p>Keep this address. The letter is not listed anywhere, and anyone who has the address can read it.</p>
-${filed.kind === "refused" ? "" : `<form method="post" action="/review"><input type="hidden" name="link" value="${esc(filed.url)}">${filed.mode === "press" ? `<input type="hidden" name="press" value="on">` : ""}<button type="submit">I fixed it, look again</button></form>`}
+${filed.kind === "refused" ? "" : `<form method="post" action="/review"><input type="hidden" name="link" value="${esc(filed.url)}"><input type="hidden" name="again" value="${filed.id}">${filed.mode === "press" ? `<input type="hidden" name="press" value="on">` : ""}<button type="submit">I fixed it, look again</button></form>`}
 <button type="button" class="print" hidden>Print or save</button>
 </div>` : `<div class="actions"><button type="button" class="print" hidden>Print or save</button></div>`;
 
-  return page(origin, `${STAMPS[letter.outcome]}: a letter from the Department of Regret`, `
+  return page(origin, `${STAMPS[letter.outcome]}: a letter from the Department of Regret (Form U-1: Unfortunately)`, `
 <div class="letter${letter.reasons.length ? "" : " bare"}">
 ${note}
 <p class="re"><span>Re:</span> <code>${esc(filed.url)}</code></p>
 <p class="looked">Looked at: ${esc(filed.looked)}</p>
 ${awkward ? `<h1 class="subject">Subject: ${awkward.subject}</h1>` : `<h1 class="unseen">Your letter</h1>`}
-<p>Dear Applicant,</p>
+<p>${esc(letter.greeting ?? "Dear Applicant,")}</p>
 ${opening.map((line) => `<p class="opening">${esc(line)}</p>`).join("\n")}
 ${letter.cutShort ? `<p class="opening">${esc(letter.cutShort)}</p>` : ""}
 <p class="verdict"><strong class="stamp stamp-${letter.outcome}">${STAMPS[letter.outcome]}</strong></p>
@@ -216,7 +228,7 @@ export function waitingPage(origin: string, job: Job, ahead: number): string {
 <p>Dear Applicant,</p>
 <h1>Your link has been received.</h1>
 <p class="queue" role="status">${queueLine(ahead)}</p>
-<ol class="memos" aria-live="polite">${job.steps.map((s) => `<li data-n="${s.n}"><time>${s.seconds.toFixed(1)} s</time> <code>${esc(s.text)}</code></li>`).join("")}</ol>
+<ol class="memos" aria-live="polite">${job.steps.map((s) => `<li data-n="${s.n}"><time>${s.seconds.toFixed(1)} s</time> <code>${esc(s.text)}</code>${s.aside ? `<em class="aside">${esc(s.aside)}</em>` : ""}</li>`).join("")}</ol>
 <p class="hint">Your letter will appear on this page. You may reload it, or come back to this address.</p>
 <noscript><p class="hint">This page refreshes by itself every few seconds.</p></noscript>
 </div>`, { className: "busy", head: `<noscript><meta http-equiv="refresh" content="4"></noscript>\n` });

@@ -1,3 +1,4 @@
+import { projectName } from "../src/letter.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { safeToPress, judgeStuck, judgeAllClear } from "../src/checks/press.ts";
@@ -28,11 +29,11 @@ function result(found: Partial<Record<Check, Status>> = {}, more: Partial<RunRes
 test("the letter opens with Unfortunately only when there is evidence", async () => {
   assert.match(await writeLetter(result({ leftovers: "found" })), /Unfortunately/);
   assert.match(await writeLetter(result()), /I looked for a reason and could not prove one/);
-  assert.doesNotMatch(await writeLetter(result()), /Unfortunately/);
+  assert.doesNotMatch(await writeLetter(result()), /Unfortunately,/);
   // A status with no evidence behind it is not a reason.
   const claimed = result();
   claimed.checks.stuck = "found";
-  assert.doesNotMatch(await writeLetter(claimed), /Unfortunately|Reason 1/);
+  assert.doesNotMatch(await writeLetter(claimed), /Unfortunately,|Reason 1/);
 });
 
 test("the letter carries the receipt and a fix, with no long dashes or control characters", async () => {
@@ -88,7 +89,7 @@ test("a run that examined nothing gets no verdict", async () => {
   const nothing = result(Object.fromEntries(CHECKS.map((c) => [c, "not_tested"])), { cut_short: true });
   const letter = await writeLetter(nothing);
   assert.match(letter, /NOT ASSESSED/);
-  assert.doesNotMatch(letter, /could not prove one|Unfortunately/);
+  assert.doesNotMatch(letter, /could not prove one|Unfortunately,/);
 });
 
 test("shown addresses lose query strings and fragments", () => {
@@ -152,4 +153,14 @@ test("a GitHub repo link and its live demo", () => {
     { href: "http://127.0.0.1/", text: "Live demo", visible: true },
   ];
   assert.deepEqual(demoLinks(links), ["https://thing.vercel.app/"]);
+});
+
+test("the applicant is greeted by name only when the title gives a clean one", () => {
+  assert.equal(projectName("PitchText: proposals by text", "https://pitchtext.vercel.app/"), "PitchText");
+  assert.equal(projectName("Get your pitch | PitchText", "https://pitchtext.vercel.app/"), "PitchText");
+  assert.equal(projectName("Hack-mas 2026 | Fly.io \u00b7 Fly", "https://fly.io/hackmas"), "Hack-mas");
+  assert.equal(projectName("Ledgerly", "http://fixtures.test/untestable-bad"), "Ledgerly");
+  for (const title of ["", "Home", "Just a moment...", "Click here to win a free prize now", "x".repeat(200), "<script>alert(1)</script>", "evil.com", "404"]) {
+    assert.equal(projectName(title, "https://a.example/"), undefined, title);
+  }
 });

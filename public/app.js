@@ -30,35 +30,55 @@ if (waiting) {
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const source = new EventSource(waiting.dataset.events);
 
-  /** The clerk types the line. The words are all there for a screen reader at once. */
-  function type(node, text) {
-    if (still) return void (node.textContent = text);
-    node.setAttribute("aria-label", text);
+  // Lines are typed one after another, a frame at a time: no timers.
+  const lines = [];
+  let typing = false;
+  let over = false;
+
+  function type() {
+    const line = lines.shift();
+    typing = Boolean(line);
+    if (!line) return void (over && location.reload());
+    const [item, node, text] = line;
+    list.append(item);
     let i = 0;
     const next = () => {
-      i += 2;
+      // Faster when lines are waiting, so the memo never falls far behind.
+      i = still || document.hidden ? text.length : i + 2 + 2 * lines.length;
       node.textContent = text.slice(0, i);
+      item.scrollIntoView({ block: "nearest" });
       if (i < text.length) requestAnimationFrame(next);
+      else type();
     };
     next();
   }
 
+  function line(n, seconds, text, aside) {
+    const item = document.createElement("li");
+    item.dataset.n = n;
+    if (aside) item.className = "aside-line";
+    const time = document.createElement("time");
+    time.textContent = seconds;
+    const words = document.createElement(aside ? "em" : "code");
+    words.setAttribute("aria-label", text);
+    if (aside) words.className = "aside";
+    item.append(time, " ", words);
+    lines.push([item, words, text]);
+  }
+
+  const seen = new Set([...list.children].map((item) => item.dataset.n));
   const finish = () => {
     source.close();
-    location.reload();
+    over = true;
+    if (!typing) location.reload();
   };
   source.addEventListener("step", (event) => {
     const step = JSON.parse(event.data);
-    if (list.querySelector(`[data-n="${step.n}"]`)) return;
-    const item = document.createElement("li");
-    item.dataset.n = step.n;
-    const time = document.createElement("time");
-    time.textContent = `${step.seconds.toFixed(1)} s`;
-    const words = document.createElement("code");
-    item.append(time, " ", words);
-    list.append(item);
-    type(words, step.text);
-    item.scrollIntoView({ block: "nearest" });
+    if (seen.has(String(step.n))) return;
+    seen.add(String(step.n));
+    line(step.n, `${step.seconds.toFixed(1)} s`, step.text, false);
+    if (step.aside) line(`${step.n}a`, "", step.aside, true);
+    if (!typing) type();
   });
   source.addEventListener("queue", (event) => {
     const { ahead } = JSON.parse(event.data);

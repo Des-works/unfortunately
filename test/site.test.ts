@@ -266,7 +266,9 @@ describe("in a real browser", () => {
     await page.goto(s.base);
     await page.keyboard.type("http://fixtures.test/stuck-bad");
     await page.keyboard.press("Tab");
-    assert.equal(await page.evaluate(() => document.activeElement?.textContent), "see one");
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), "the example on our own test page");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), "the letter we wrote to this hackathon");
     await page.keyboard.press("Tab");
     assert.equal(await page.evaluate(() => document.activeElement?.id), "press");
     await page.keyboard.press("Space");

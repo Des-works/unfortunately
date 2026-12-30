@@ -1,5 +1,7 @@
 // The site: a form, a waiting page fed by real step events, the letters and the cabinet.
 // npm start   (PORT 8080, HOST 127.0.0.1)
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -9,6 +11,8 @@ import { checkUrl } from "../address.ts";
 import { linkKey } from "../memory.ts";
 import { modelFromEnv } from "../model.ts";
 import type { Model } from "../model.ts";
+import { remoteFromEnv } from "../remote.ts";
+import type { Remote } from "../remote.ts";
 import { LIMITS, newRunId } from "../runner.ts";
 import { cabinet, ID, readFiled, review } from "../store.ts";
 import type { TestHooks } from "../test-allowance.ts";
@@ -29,6 +33,10 @@ export interface SiteOptions {
   trustProxy?: boolean;
   limits?: Partial<typeof LIMITS>;
   test?: TestHooks;
+  /** Set when a second machine does the looking. */
+  remote?: Remote | null;
+  /** Lets a process on this machine ask for the self review, so it waits in the same line as everyone. */
+  triggerKey?: string;
 }
 
 export const MAX_LINK = 2000;
@@ -89,6 +97,8 @@ export function createSite(options: SiteOptions) {
   const allow = createLimit(options.rate?.max ?? 8, options.rate?.windowMs ?? 10 * 60_000);
 
   const originOf = (req: IncomingMessage) => {
+    // Our public address, where one is set: the share image must not depend on a header.
+    if (options.ownEntry && URL.canParse(options.ownEntry)) return new URL(options.ownEntry).origin;
     const host = /^[a-z0-9.\-:[\]]+$/i.test(req.headers.host ?? "") ? req.headers.host! : "localhost";
     const secure = options.trustProxy && req.headers["x-forwarded-proto"] === "https";
     return `${secure ? "https" : "http"}://${host}`;
@@ -124,12 +134,14 @@ export function createSite(options: SiteOptions) {
     const press = form?.get("press") === "on";
     const typed = form ? readBlank(form.get("link") ?? "") : { ok: false as const, error: "That was far too much to fit in one blank." };
     if (!typed.ok) {
-      return html(res, 400, homePage(origin, { error: typed.error, value: (form?.get("link") ?? "").slice(0, MAX_LINK), press }));
+      return html(res, 400, homePage(origin, { closed: options.remote?.lastClosed(), error: typed.error, value: (form?.get("link") ?? "").slice(0, MAX_LINK), press }));
     }
 
     // A second press of the button, or a resent form, joins the run already going.
     const mode: Mode = press ? "press" : "look";
-    const key = `${who(req)} ${mode} ${linkKey(typed.url)}`;
+    const asked = form!.get("again") ?? "";
+    const again = ID.test(asked) ? asked : undefined;
+    const key = `${who(req)} ${mode} ${linkKey(typed.url)} ${again ?? ""}`;
     const going = jobs.find(key);
     if (going) return void res.writeHead(303, { location: `/letter/${going.id}` }).end();
 
@@ -140,8 +152,9 @@ export function createSite(options: SiteOptions) {
     }
 
     const base = {
+      runner: options.remote?.run,
       url: typed.url, mode, origin: "visitor" as const, dataDir, model: options.model ?? null,
-      ownEntry: options.ownEntry, judgeTimeoutMs: options.judgeTimeoutMs, limits: options.limits, test: options.test,
+      again, ownEntry: options.ownEntry, judgeTimeoutMs: options.judgeTimeoutMs, limits: options.limits, test: options.test,
     };
     let refused = false;
     try {
@@ -154,6 +167,16 @@ export function createSite(options: SiteOptions) {
       const filed = await review({ ...base, runId: newRunId() });
       return void res.writeHead(303, { location: `/letter/${filed.id}` }).end();
     }
+    const shut = await options.remote?.closed();
+    if (shut) {
+      return html(res, 503, noticePage(origin, "Visitor links are closed", [
+        `Your link was not opened: ${shut}. Until that is put right, the Department will not send a stranger's page anywhere.`,
+        "The two saved letters can still be read, from the links below.",
+      ]), { "retry-after": "600" });
+    }
+    // Somebody may have pressed twice while we were asking.
+    const joined = jobs.find(key);
+    if (joined) return void res.writeHead(303, { location: `/letter/${joined.id}` }).end();
     if (jobs.full()) {
       return html(res, 503, noticePage(origin, "The tray is full", [
         "Five links are already waiting. Nothing was lost, but yours was not filed. Try again in a few minutes.",
@@ -167,6 +190,27 @@ export function createSite(options: SiteOptions) {
         onDesk: () => say("Took what I saw to the opinion desk."),
       }));
     res.writeHead(303, { location: `/letter/${job.id}` }).end();
+  }
+
+  /** Answers only when the letter is filed, so whoever asked stays awake until then. */
+  async function selfReview(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const own = options.ownEntry;
+    const key = Buffer.from(String(req.headers["x-uf-key"] ?? ""));
+    const wanted = Buffer.from(options.triggerKey ?? "");
+    if (!own || !wanted.length || key.length !== wanted.length || !timingSafeEqual(key, wanted)) return notFound(req, res);
+    let stamp = "";
+    const job = jobs.find("self review") ?? jobs.start("self review", own, async (id, say) => {
+      const filed = await review({
+        url: own, ownEntry: own, mode: "look", origin: "schedule", runId: id, runner: options.remote?.run,
+        dataDir, model: options.model ?? null, judgeTimeoutMs: options.judgeTimeoutMs, limits: options.limits, test: options.test,
+        onStep: (s) => say(`${s.action.charAt(0).toUpperCase()}${s.action.slice(1)}.`),
+        onDesk: () => say("Took what I saw to the opinion desk."),
+      });
+      stamp = filed.letter.stamp;
+    });
+    await job.finished;
+    await options.remote?.settled();
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ id: job.id, stamp }));
   }
 
   function events(req: IncomingMessage, res: ServerResponse, id: string): void {
@@ -187,20 +231,23 @@ export function createSite(options: SiteOptions) {
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const path = new URL(req.url ?? "/", "http://site").pathname;
     if (req.method === "POST" && path === "/review") return submit(req, res);
+    if (req.method === "POST" && path === "/self-review") return selfReview(req, res);
     if (req.method !== "GET" && req.method !== "HEAD") return void res.writeHead(405, { allow: "GET, HEAD, POST" }).end();
     const origin = originOf(req);
 
-    if (path === "/") return html(res, 200, homePage(origin));
+    if (path === "/") return html(res, 200, homePage(origin, { closed: options.remote?.lastClosed() }));
     if (path === "/health") return void res.writeHead(200, { "content-type": "application/json" }).end('{"ok":true}');
     if (path === "/review") return void res.writeHead(303, { location: "/" }).end();
     if (path === "/cabinet") return html(res, 200, cabinetPage(origin, await cabinet(dataDir)));
 
-    if (path === "/example") {
-      const filed = await readFiled(join(publicDir, "example"));
-      return filed ? html(res, 200, letterPage(origin, filed, { place: "example", shots: "/example/shot" })) : notFound(req, res);
+    // Two saved letters: our own test page, and the one we wrote to this hackathon.
+    const saved = path === "/example" ? "example" as const : path === "/hackathon" ? "hackathon" as const : null;
+    if (saved) {
+      const filed = await readFiled(join(publicDir, saved));
+      return filed ? html(res, 200, letterPage(origin, filed, { place: saved, shots: `/${saved}/shot` })) : notFound(req, res);
     }
-    const sample = /^\/example\/shot\/((?:ev_\d+|first)\.jpg)$/.exec(path);
-    if (sample && await file(res, join(publicDir, "example", sample[1]!))) return;
+    const sample = /^\/(example|hackathon)\/shot\/((?:ev_\d+|first)\.jpg)$/.exec(path);
+    if (sample && await file(res, join(publicDir, sample[1]!, sample[2]!))) return;
 
     const letter = /^\/letter\/([^/]+)(?:\/(events|shot\/(?:ev_\d+|first)\.jpg))?$/.exec(path);
     if (letter && ID.test(letter[1]!)) {
@@ -240,16 +287,28 @@ export function createSite(options: SiteOptions) {
       else res.destroy();
     });
   });
-  return { server, idle: jobs.idle };
+  /** Every accepted run finished, and the runner back at its clean checkpoint. */
+  const idle = async () => {
+    await jobs.idle();
+    await options.remote?.settled();
+  };
+  return { server, idle };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const model = modelFromEnv();
+  const dataDir = process.env.UF_DATA || fileURLToPath(new URL("../../data/", import.meta.url));
+  // New on every start, readable only by this user.
+  const triggerKey = randomBytes(24).toString("base64url");
+  mkdirSync(dataDir, { recursive: true });
+  writeFileSync(join(dataDir, "trigger.key"), triggerKey, { mode: 0o600 });
   const { server } = createSite({
-    dataDir: process.env.UF_DATA || fileURLToPath(new URL("../../data/", import.meta.url)),
+    triggerKey,
+    dataDir,
     model,
     ownEntry: process.env.UF_OWN_ENTRY,
     trustProxy: process.env.UF_TRUST_PROXY === "1",
+    remote: remoteFromEnv(),
   });
   const port = Number(process.env.PORT) || 8080;
   const host = process.env.HOST || "127.0.0.1";

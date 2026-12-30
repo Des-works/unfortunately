@@ -79,6 +79,14 @@ export function openMemory(file: string) {
       }
       return null;
     },
+    /** One earlier run by its name, only if it was for this same link and the same kind of asker. */
+    earlier(runId: string, link: string, origin: Origin): RunResult | null {
+      const row = db.prepare("SELECT result FROM runs WHERE run_id = ? AND link_key = ? AND origin = ?")
+        .get(runId, linkKey(link), origin);
+      if (!row) return null;
+      const result = JSON.parse(String(row.result)) as RunResult;
+      return CHECKS.some((c) => result.checks[c] !== "not_tested") ? result : null;
+    },
     close: () => db.close(),
   };
 }

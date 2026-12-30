@@ -1,0 +1,40 @@
+{
+  "id": "mXBp9skQ7gNYLdaA",
+  "at": "2026-12-30T04:21:06.165Z",
+  "origin": "owner",
+  "url": "https://fly.io/hackmas",
+  "mode": "look",
+  "size": "laptop",
+  "kind": "page",
+  "cut_short": false,
+  "looked": "2026-12-30 04:21 UTC, laptop screen, look only",
+  "demo_links": [],
+  "duration_ms": 16814,
+  "letter": {
+    "greeting": "Dear Hack-mas,",
+    "outcome": "arguing",
+    "stamp": "STILL UNDER ARGUMENT",
+    "opening": [
+      "Regrettably, we are still arguing about this one."
+    ],
+    "reasons": [
+      {
+        "n": 1,
+        "proven": false,
+        "title": "A claim with no proof beside it",
+        "body": [
+          "My eye went from \"bonus points\" to \"won’t actually affect your score\" and stayed there. A promise of points that the same line says do not count."
+        ],
+        "receipts": [],
+        "quote": "Video demos always earn “bonus points,” but won’t actually affect your score",
+        "fix": "Drop the bonus points promise, or say what the bonus points add to, since the page says they do not change the score."
+      }
+    ],
+    "untested": [
+      "Asking for the same thing again: look only: I did not type or press anything.",
+      "Passing nonsense: look only: I did not type or press anything.",
+      "Anything behind a sign in, a payment or a file upload."
+    ],
+    "remark": "Two clerks have stopped speaking to each other over the matter."
+  }
+}

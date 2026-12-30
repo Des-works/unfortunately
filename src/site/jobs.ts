@@ -1,12 +1,13 @@
 // One review at a time, a short line behind it, and the events a waiting page listens to.
 // Nothing here uses a timer: an idle server has nothing to wake up for.
 import { createQueue, newRunId } from "../runner.ts";
+import { createAsides } from "./asides.ts";
 
 export const MAX_WAITING = 5;
 
 export type Event =
   | { type: "queue"; ahead: number }
-  | { type: "step"; n: number; text: string; seconds: number }
+  | { type: "step"; n: number; text: string; seconds: number; aside?: string }
   | { type: "done" };
 
 export interface Job {
@@ -18,6 +19,7 @@ export interface Job {
   running: boolean;
   steps: Extract<Event, { type: "step" }>[];
   listeners: Set<(event: Event) => void>;
+  finished: Promise<unknown>;
 }
 
 export function createJobs() {
@@ -39,14 +41,17 @@ export function createJobs() {
     /** Resolves when everything accepted so far has finished. */
     idle: () => tail.then(() => {}),
     start(key: string, url: string, work: (id: string, say: (text: string) => void) => Promise<unknown>): Job {
-      const job: Job = { id: newRunId(), key, url, started: Date.now(), running: false, steps: [], listeners: new Set() };
+      const job: Job = { id: newRunId(), key, url, started: Date.now(), running: false, steps: [], listeners: new Set(), finished: Promise.resolve() };
       jobs.set(job.id, job);
+      const asides = createAsides();
       const say = (text: string) => {
+        const aside = asides(text);
         const event = {
           type: "step" as const,
           n: job.steps.length + 1,
           text,
           seconds: Math.round((Date.now() - job.started) / 100) / 10,
+          ...(aside && { aside }),
         };
         job.steps.push(event);
         send(job, event);
@@ -64,6 +69,7 @@ export function createJobs() {
           job.listeners.clear();
           for (const other of jobs.values()) send(other, { type: "queue", ahead: ahead(other) });
         });
+      job.finished = done;
       tail = Promise.allSettled([tail, done]);
       return job;
     },

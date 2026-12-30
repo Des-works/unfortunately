@@ -56,6 +56,8 @@ function opening(r: RunResult, outcome: Outcome): string[] {
       return [`The page never finished loading: ${detail}. I cannot judge what never arrived.`];
     case "cookie_wall":
       return ["A cookie wall covers the page and offers no way to refuse. I do not accept cookies for anyone, so I saw no further."];
+    case "closed":
+      return [`I did not open your link. Visitor links are closed for now: ${detail}.`];
     case "crashed":
       return ["My own equipment failed before I could finish. This says nothing about your project."];
   }
@@ -99,7 +101,38 @@ export interface Reason {
   wording?: string;
 }
 
+const NOT_A_NAME = /^(home|homepage|welcome|untitled|index|document|app|page|loading|404|not found|error|login|sign in|just a moment|vite app|react app|create next app|my app|applicant|hello|dashboard)$/i;
+
+/**
+ * The project's own name, if the page title gives a clean one. A title is a
+ * stranger's text: a few plain words only, and never long.
+ */
+export function projectName(title: string, url: string): string | undefined {
+  let host = "";
+  let page = "";
+  try {
+    const u = new URL(url);
+    host = u.hostname.replace(/^www\./, "").split(".")[0]!;
+    page = u.pathname.split("/").filter(Boolean).at(-1) ?? "";
+  } catch {
+    // no address to compare with
+  }
+  const squash = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const clean = (s: string) =>
+    s.length >= 2 && s.length <= 30 && s.split(" ").length <= 3 && /^[\p{Script=Latin}\p{N}][\p{Script=Latin}\p{N} &'.-]*$/u.test(s) &&
+    !/[.]\p{L}{2}/u.test(s) && !NOT_A_NAME.test(s);
+  const parts = title.split(/\s*[|:\u00B7\u2022\u2010-\u2015]\s*|\s+-\s+/).map((p) => p.trim()).filter(Boolean);
+  // The part that matches the page, or else the domain, is the name; failing that, the first part if it is short and clean.
+  const match = parts.find((p) => clean(p) && squash(page).length >= 3 && squash(p).startsWith(squash(page)))
+    ?? parts.find((p) => clean(p) && squash(host).startsWith(squash(p)) && squash(p).length >= 3);
+  const first = parts[0] && parts[0].split(" ").length <= 2 && clean(parts[0]) ? parts[0] : undefined;
+  // "Hack-mas 2026" is greeted without its year.
+  return (match ?? first)?.replace(/ 20\d\d$/, "");
+}
+
 export interface Letter {
+  /** Missing on letters filed before greetings had names. */
+  greeting?: string;
   outcome: Outcome;
   stamp: string;
   opening: string[];
@@ -122,13 +155,15 @@ export async function composeLetter(
     .filter((x) => x.proof.length > 0);
   const shown = proven.slice(0, MAX_REASONS);
   const arguable = (options.verdict?.reasons ?? []).slice(0, MAX_REASONS - shown.length);
-  const opened = !["refused", "dead_link", "bot_block", "never_loaded", "cookie_wall", "crashed", "github"].includes(r.kind) &&
+  const opened = !["refused", "dead_link", "bot_block", "never_loaded", "cookie_wall", "crashed", "github", "closed"].includes(r.kind) &&
     CHECKS.some((c) => r.checks[c] !== "not_tested");
   const outcome: Outcome = shown.length || arguable.length > 1 ? "declined"
     : arguable.length ? "arguing"
     : opened ? "no_grounds" : "not_assessed";
 
+  const name = r.page && projectName(r.page.title, r.url);
   const letter: Letter = {
+    greeting: `Dear ${name ?? "Applicant"},`,
     outcome,
     stamp: {
       declined: "DECLINED, WITH REGRET",
@@ -179,7 +214,7 @@ export async function composeLetter(
     letter.closed = `The opinion desk is closed (${options.verdict.why}). This letter holds only what code could prove.`;
   }
 
-  if (!["refused", "crashed"].includes(r.kind)) {
+  if (!["refused", "crashed", "closed"].includes(r.kind)) {
     if (opened || r.kind === "github" || r.cut_short) {
       for (const check of CHECKS) {
         if (r.checks[check] === "not_tested") letter.untested.push(`${TITLES[check]}: ${clean(r.notes[check] ?? "not tried")}.`);
@@ -211,11 +246,12 @@ export function letterText(r: RunResult, letter: Letter): string {
   const out: string[] = [
     "THE DEPARTMENT OF REGRET",
     "Office of Advance Rejections",
+    "Form U-1: Unfortunately",
     "",
     `Re: ${clean(r.url, 300)}`,
     `Looked at: ${lookedAt(r)}`,
     "",
-    "Dear Applicant,",
+    letter.greeting ?? "Dear Applicant,",
     "",
     ...letter.opening,
   ];

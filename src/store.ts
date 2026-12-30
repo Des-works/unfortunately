@@ -7,7 +7,7 @@ import { composeLetter, lookedAt } from "./letter.ts";
 import type { Letter } from "./letter.ts";
 import { compare, openMemory } from "./memory.ts";
 import type { Model } from "./model.ts";
-import { run } from "./runner.ts";
+import { newRunId, run } from "./runner.ts";
 import type { RunOptions } from "./runner.ts";
 import type { Size } from "./browser.ts";
 import type { Kind, Mode, Origin } from "./types.ts";
@@ -63,6 +63,10 @@ export interface Review extends Omit<RunOptions, "outDir"> {
   ownEntry?: string;
   judgeTimeoutMs?: number;
   onDesk?: () => void;
+  /** A visitor asking to have their own letter's link looked at again: that letter's name. */
+  again?: string;
+  /** Who does the looking. The control Sprite hands this to the runner. */
+  runner?: typeof run;
 }
 
 /** Looks, remembers, asks the opinion desk, writes the letter and files it. */
@@ -71,19 +75,24 @@ export async function review(options: Review): Promise<Filed> {
   await prune(letters);
   const own = forCabinet(options.url, options.origin ?? "visitor", options.ownEntry);
   const outDir = own ? join(options.dataDir, "cabinet") : letters;
-  const result = await run({ ...options, outDir });
+  const result = await (options.runner ?? run)({ ...options, runId: options.runId ?? newRunId(), outDir });
 
   const memory = openMemory(join(options.dataDir, "memory.db"));
   let history;
   try {
-    const last = memory.previous(options.url, result.origin);
+    // A stranger is told nothing about earlier visits, except to their own letter.
+    const last = result.origin !== "visitor" ? memory.previous(options.url, result.origin)
+      : options.again ? memory.earlier(options.again, options.url, result.origin)
+      : null;
     history = last ? compare(last, result) : undefined;
     memory.save(options.url, result);
   } finally {
     memory.close();
   }
 
-  const folder = join(outDir, result.run_id);
+  // The cabinet holds letters, not mishaps of our own.
+  const mishap = result.kind === "closed" || result.kind === "crashed";
+  const folder = join(mishap ? letters : outDir, result.run_id);
   await mkdir(folder, { recursive: true });
   if (result.page && options.model) options.onDesk?.();
   const verdict = result.page ? await judge(result, folder, options.model, { timeoutMs: options.judgeTimeoutMs }) : undefined;
