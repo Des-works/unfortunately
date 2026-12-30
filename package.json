@@ -7,9 +7,11 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/site/server.ts",
     "letter": "node --disable-warning=ExperimentalWarning src/cli.ts",
     "test": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 \"test/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "self-review": "node --disable-warning=ExperimentalWarning src/self-review.ts"
   },
   "dependencies": {
     "playwright": "^1.66.1"

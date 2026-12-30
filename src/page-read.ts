@@ -1,5 +1,6 @@
 // Reads what a visitor can see. Everything returned is untrusted data.
 import type { Page } from "playwright";
+import type { Box } from "./types.ts";
 
 export interface Field {
   id: string;
@@ -262,4 +263,70 @@ export async function readPage(page: Page): Promise<Snapshot> {
       overlay,
     };
   });
+}
+
+/**
+ * Where the words are on the screen now, for the red ring on a receipt.
+ * Nothing is returned when they are not in view: no ring is better than a wrong one.
+ */
+export async function boxOf(page: Page, seen: string): Promise<Box | undefined> {
+  // A receipt made of several labels joined by " / " is ringed on the first one found.
+  const needles = seen.split(" / ").map((s) => s.replace(/\s+/g, " ").trim().slice(0, 80).toLowerCase()).filter(Boolean);
+  const view = page.viewportSize();
+  if (!view) return undefined;
+  for (const frame of page.frames()) {
+    const rect = await frame.evaluate((needles) => {
+      const texts: Text[] = [];
+      const walk = (root: Node) => {
+        for (const node of root.childNodes) {
+          if (node instanceof Text) texts.push(node);
+          else if (node instanceof Element && !/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(node.tagName)) {
+            if (node.shadowRoot) walk(node.shadowRoot);
+            walk(node);
+          }
+        }
+      };
+      walk(document.body ?? document.documentElement);
+      // The text as one line, remembering which node and offset each character came from.
+      let hay = "";
+      const at: [Text, number][] = [];
+      for (const node of texts) {
+        for (let i = 0; i < node.data.length; i++) {
+          const c = /\s/.test(node.data[i]!) ? " " : node.data[i]!.toLowerCase();
+          if (c === " " && (hay === "" || hay.endsWith(" "))) continue;
+          for (const one of c) {
+            hay += one;
+            at.push([node, i]);
+          }
+        }
+      }
+      for (const needle of needles) {
+        for (let from = hay.indexOf(needle); from !== -1; from = hay.indexOf(needle, from + 1)) {
+          const range = document.createRange();
+          range.setStart(...at[from]!);
+          const end = at[from + needle.length - 1]!;
+          range.setEnd(end[0], end[1] + 1);
+          const r = range.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth) {
+            return { x: r.left, y: r.top, w: r.width, h: r.height };
+          }
+        }
+      }
+      return null;
+    }, needles).catch(() => null);
+    if (!rect) continue;
+    let { x, y } = rect;
+    if (frame !== page.mainFrame()) {
+      const outer = await (await frame.frameElement().catch(() => null))?.boundingBox().catch(() => null);
+      if (!outer) continue;
+      x += outer.x;
+      y += outer.y;
+    }
+    const left = Math.max(0, x / view.width);
+    const top = Math.max(0, y / view.height);
+    const w = Math.min(1, (x + rect.w) / view.width) - left;
+    const h = Math.min(1, (y + rect.h) / view.height) - top;
+    if (w > 0 && h > 0) return { x: left, y: top, w, h };
+  }
+  return undefined;
 }

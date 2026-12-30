@@ -40,6 +40,15 @@ export interface Evidence {
   /** What I typed and what the page had asked for, kept apart from the text seen. */
   input?: string;
   asked?: string;
+  /** Where the words sit in the screenshot, as fractions of its width and height. */
+  box?: Box;
+}
+
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 /** What the opinion desk reads. Untrusted data, kept out of memory. */

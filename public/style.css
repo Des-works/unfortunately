@@ -1,0 +1,246 @@
+/* The Department of Regret: a tired government office at its Christmas party. */
+@font-face { font-family: "Courier Prime"; src: url("/fonts/CourierPrime-Regular.ttf"); font-display: swap; }
+@font-face { font-family: "Courier Prime"; src: url("/fonts/CourierPrime-Bold.ttf"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Anton"; src: url("/fonts/Anton-Regular.ttf"); font-display: swap; }
+
+:root {
+  --paper: #f2ebcb;
+  --ink: #35235f;          /* purple carbon copy */
+  --faint: #5a4d78;
+  --red: #a81c1c;
+  --marker: #ffe44d;
+  --pencil: #4b4b52;
+  --knit: 33px;
+}
+* { box-sizing: border-box; }
+html { background: #56665c; -webkit-text-size-adjust: 100%; }
+body { margin: 0; padding: 24px 12px 48px; color: var(--ink); font: 17px/1.5 "Courier Prime", "Courier New", monospace; }
+.skip { position: absolute; left: -9999px; }
+.skip:focus { left: 8px; top: 8px; z-index: 9; background: var(--marker); padding: 8px 12px; }
+
+.sheet {
+  position: relative; max-width: 780px; margin: 0 auto; min-height: 90vh;
+  padding: 26px calc(var(--knit) + 34px) 56px;
+  background: url("/art/grain.svg") var(--paper);
+  box-shadow: 0 2px 0 #d8cfa8, 0 14px 30px rgba(20, 30, 20, .45);
+}
+.sheet::before, .sheet::after {
+  content: ""; position: absolute; top: 0; bottom: 0; width: var(--knit);
+  background: url("/art/knit.svg") repeat-y 0 0 / var(--knit) auto;
+}
+.sheet::before { left: 0; }
+.sheet::after { right: 0; transform: scaleX(-1); }
+
+a { color: var(--ink); text-underline-offset: 3px; }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
+h1, h2 { font-family: "Anton", "Arial Narrow", sans-serif; font-weight: 400; letter-spacing: .02em; line-height: 1.15; }
+h1 { font-size: 1.9rem; margin: 18px 0 10px; }
+h2 { font-size: 1.3rem; margin: 0 0 8px; }
+p { margin: 0 0 14px; }
+code { font: inherit; overflow-wrap: anywhere; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Letterhead: a little crooked, the red plate out of register. */
+.letterhead { text-align: center; border-bottom: 3px double var(--ink); margin-bottom: 24px; padding: 30px 0 8px; }
+.masthead { display: inline-block; text-decoration: none; transform: rotate(-.8deg); }
+.name { display: block; font: 400 clamp(1.55rem, 6.4vw, 2.9rem)/1.1 "Anton", "Arial Narrow", sans-serif; text-transform: uppercase; text-shadow: 2.5px 1.5px 0 rgba(168, 28, 28, .42); }
+.office { margin: 4px 0 0; font-size: .85rem; letter-spacing: .16em; text-transform: uppercase; transform: rotate(.4deg); }
+.staple { position: absolute; top: -4px; right: calc(var(--knit) - 4px); width: 150px; height: auto; transform: rotate(6deg); }
+.hole { position: absolute; left: calc(var(--knit) + 8px); }
+.hole.one { top: 190px; }
+.hole.two { top: 470px; }
+.ring-stain { position: absolute; right: calc(var(--knit) + 6px); bottom: 8px; pointer-events: none; }
+
+/* The blank is the only input. */
+.dear { display: flex; align-items: flex-end; gap: 10px; font-size: 1.5rem; margin: 6px 0 0; }
+.blank { flex: 1; min-width: 0; }
+.blank input {
+  width: 100%; border: 0; border-bottom: 3px solid var(--ink); border-radius: 0; padding: 2px 6px;
+  background: linear-gradient(var(--marker), var(--marker)) 0 100% / 100% 42% no-repeat;
+  color: var(--ink); font: 700 1.2rem/1.6 "Courier Prime", "Courier New", monospace;
+}
+.blank input:focus-visible { outline: 0; border-bottom-width: 6px; background-size: 100% 100%; }
+.blank input::placeholder { color: #4f4272; font-weight: 400; opacity: 1; }
+.blank input[aria-invalid] { border-bottom-color: var(--red); }
+.hint { font-size: .85rem; color: var(--faint); margin: 4px 0 16px; }
+.wrong { color: var(--red); font-weight: 700; border-left: 4px solid var(--red); padding-left: 10px; }
+
+.consent { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; margin: 20px 0; align-items: start; }
+.consent input { appearance: none; width: 26px; height: 26px; margin: 0; border: 2px solid var(--ink); background: #fbf7e4; cursor: pointer; }
+.consent input:checked { background: #fbf7e4 linear-gradient(45deg, transparent 44%, var(--red) 44% 56%, transparent 56%), linear-gradient(-45deg, transparent 44%, var(--red) 44% 56%, transparent 56%); }
+.consent label { font-weight: 700; cursor: pointer; }
+.consent p { grid-column: 2; font-size: .85rem; line-height: 1.4; color: var(--faint); margin: 4px 0 0; }
+
+button, .button {
+  display: inline-block; font: 400 1.25rem/1.2 "Anton", "Arial Narrow", sans-serif; letter-spacing: .05em; text-transform: uppercase;
+  background: var(--ink); color: var(--paper); border: 0; padding: 13px 22px 11px; cursor: pointer; text-decoration: none;
+  box-shadow: 4px 4px 0 var(--red); max-width: 100%;
+}
+button:active { transform: translate(2px, 2px); box-shadow: 2px 2px 0 var(--red); }
+button[aria-disabled] { opacity: .75; cursor: progress; }
+button[hidden] { display: none; }
+.send { margin: 22px 0; }
+.signoff { font-style: italic; color: var(--faint); }
+
+.desk { position: relative; }
+.sticky {
+  position: relative; z-index: 2; width: 250px; margin: 22px 0 18px auto; padding: 16px 16px 10px;
+  background: #ffe866; color: #2b2150; font-size: .86rem; line-height: 1.4; transform: rotate(2.4deg);
+  box-shadow: 2px 7px 10px rgba(60, 45, 0, .25);
+}
+.sticky p { margin: 0 0 8px; }
+.sticky .from { text-align: right; font-weight: 700; }
+/* Where there is room, the note is stuck beside the blank, hanging off the sheet. */
+@media (min-width: 1200px) {
+  .sticky { position: absolute; left: calc(100% + 10px); top: -14px; width: 226px; margin: 0; }
+}
+
+.drawers { display: flex; flex-wrap: wrap; gap: 8px 22px; border-top: 2px dashed var(--ink); margin-top: 30px; padding-top: 14px; font-weight: 700; }
+.drawers a { padding: 6px 0; }
+
+.tag { display: inline-block; font: 400 .8em/1.3 "Anton", "Arial Narrow", sans-serif; letter-spacing: .08em; text-transform: uppercase; padding: 1px 8px 0; vertical-align: .08em; }
+.tag.proven { background: var(--red); color: #fff6df; border: 2px solid var(--red); }
+.tag.arguable { color: var(--pencil); border: 2px dashed var(--pencil); transform: rotate(-2deg); }
+
+/* The waiting room. */
+.memos { list-style: none; margin: 18px 0; padding: 14px 16px; background: #fbf8e8; border: 1px solid #c9bf95; min-height: 8em; box-shadow: 3px 4px 0 rgba(0, 0, 0, .12); }
+.memos li { display: grid; grid-template-columns: 4.2em 1fr; gap: 8px; margin-bottom: 8px; font-size: .95rem; line-height: 1.4; }
+.memos time { color: var(--faint); text-align: right; }
+.queue { font-weight: 700; }
+
+/* The letter. */
+.re { margin-bottom: 2px; }
+.re span { font-weight: 700; }
+.looked { font-size: .85rem; color: var(--faint); }
+.subject { font-size: 1.6rem; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.stamped-note { display: inline-block; background: var(--marker); color: #2b2150; font-weight: 700; padding: 3px 10px; transform: rotate(-.6deg); }
+.verdict { text-align: center; margin: 14px 0 18px; padding: 12px 0; overflow-x: clip; }
+.more { display: none; }
+.stamp {
+  display: inline-block; font: 400 clamp(1.7rem, 7.6vw, 3.6rem)/1 "Anton", "Arial Narrow", sans-serif; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--red); border: 5px solid var(--red); outline: 2px solid var(--red); outline-offset: 3px; padding: 12px 16px 8px; transform: rotate(-5deg);
+}
+.stamp-no_grounds, .stamp-not_assessed { color: var(--ink); border-color: var(--ink); outline-color: var(--ink); }
+.reading .verdict .stamp {
+  animation: land .45s .15s cubic-bezier(.5, 0, .9, .4) both;
+  -webkit-mask-image: url("/art/grain.svg"), linear-gradient(#000, #000); mask-image: url("/art/grain.svg"), linear-gradient(#000, #000);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+@keyframes land {
+  from { opacity: 0; transform: rotate(-5deg) scale(2); }
+  60% { opacity: 1; transform: rotate(-5deg) scale(1); }
+  75% { transform: rotate(-5deg) translate(3px, 2px); }
+  to { transform: rotate(-5deg); }
+}
+.next { border: 2px solid var(--ink); padding: 10px 14px; }
+.demo { margin: 0 0 14px; }
+.demo button span { display: block; font: 400 .85rem/1.3 "Courier Prime", monospace; text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
+
+.reason { border-top: 2px solid var(--ink); padding-top: 18px; margin: 26px 0; }
+.reason h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.reason h2 .title { flex-basis: 100%; }
+.is-arguable { border-top-style: dashed; }
+.whose { font-size: .85rem; color: var(--faint); margin-bottom: 8px; }
+.receipt { margin: 14px 0; }
+.typed span { font-weight: 700; }
+.typed span::after { content: ":"; }
+.seen code { background: var(--marker); color: #2b2150; box-decoration-break: clone; -webkit-box-decoration-break: clone; padding: 1px 3px; }
+.step { font-size: .85rem; color: var(--faint); }
+.appeal { border-left: 4px solid var(--red); padding-left: 12px; }
+.is-arguable .appeal { border-left: 4px dotted var(--pencil); }
+
+.photo { position: relative; margin: 8px 0 18px; padding: 8px 8px 4px; background: #fffdf4; box-shadow: 2px 5px 12px rgba(40, 30, 0, .3); transform: rotate(-.9deg); }
+.photo svg[role="img"] { display: block; width: 100%; height: auto; }
+.photo figcaption { font-size: .75rem; color: var(--faint); padding-top: 4px; }
+.ring { fill: none; stroke: #d0201c; stroke-width: 3.5px; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.clip { position: absolute; top: -18px; left: 22px; width: 22px; height: 58px; z-index: 1; transform: rotate(-8deg); fill: none; stroke: #6d7378; stroke-width: 3; }
+
+.where { font-size: .85rem; margin-bottom: 6px; }
+.circled { position: relative; margin: 0 46px 22px 10px; padding: 14px 24px; display: table; }
+.lasso { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: var(--pencil); stroke-width: 2.2; }
+.lasso path { vector-effect: non-scaling-stroke; }
+.query { position: absolute; right: -38px; top: -14px; width: 30px; height: 46px; transform: rotate(12deg); fill: none; stroke: var(--pencil); stroke-width: 4; stroke-linecap: round; }
+
+.untested, .history { border-top: 2px solid var(--ink); padding-top: 16px; font-size: .92rem; }
+.untested ul, .history ul { padding-left: 20px; }
+.closed { font-style: italic; }
+.remark { font-size: .88rem; color: var(--faint); transform: rotate(-.5deg); }
+.signed p { margin: 0; }
+.signature { width: 190px; height: 48px; fill: none; stroke: #1f3d8f; stroke-width: 1.8; stroke-linecap: round; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 28px; }
+.actions p { flex-basis: 100%; margin: 0; font-size: .88rem; }
+.actions form { margin: 0; }
+
+/* The cabinet: one drawer. */
+.cabinet { margin: 20px 0; border: 3px solid #3d4a43; background: #8d9c91; padding: 10px; }
+.front { position: relative; text-align: center; border: 2px solid #3d4a43; background: #9aa99e; padding: 18px 10px 40px; box-shadow: inset 0 3px 0 rgba(255, 255, 255, .35); }
+.label { display: inline-block; background: var(--paper); border: 2px solid #3d4a43; padding: 6px 18px 3px; font: 400 1.6rem/1.2 "Anton", "Arial Narrow", sans-serif; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 6px; }
+.count { color: #171d19; font-weight: 700; margin: 0; }
+.handle { position: absolute; bottom: 12px; left: 50%; width: 110px; height: 14px; margin-left: -55px; border: 3px solid #3d4a43; border-top: 0; border-radius: 0 0 12px 12px; }
+.empty { background: var(--paper); margin: 10px 0 0; padding: 14px; }
+.files { list-style: none; margin: 10px 0 0; padding: 0; }
+.files li { margin-top: 6px; }
+.files a { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; background: var(--paper); padding: 12px 14px; text-decoration: none; }
+.files .stamp { font-size: 1rem; border-width: 2px; outline: 0; padding: 3px 8px 1px; transform: rotate(-3deg); }
+.files span { flex-basis: 100%; font-size: .85rem; }
+
+@media (max-width: 620px) {
+  :root { --knit: 14px; }
+  body { padding: 8px 6px 28px; font-size: 16px; }
+  .sheet { padding: 18px calc(var(--knit) + 14px) 44px; }
+  .letterhead { padding-top: 40px; margin-bottom: 18px; }
+  .office { font-size: .72rem; letter-spacing: .1em; }
+  .staple { width: 110px; }
+  .hole { display: none; }
+  .ring-stain { width: 100px; height: 100px; opacity: .7; }
+  .sticky { width: auto; transform: rotate(1deg); }
+  .dear { font-size: 1.25rem; gap: 6px; }
+  .blank input { font-size: 1rem; }
+  button, .button { font-size: 1.1rem; }
+  .send button { width: 100%; }
+  .memos { padding: 10px; }
+  .memos li { grid-template-columns: 3.4em 1fr; }
+  .circled { margin-left: 0; padding: 14px 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* One clean page. */
+@page { size: A4; margin: 10mm; }
+@media print {
+  :root { --knit: 0px; }
+  html, body { background: #fff; margin: 0; padding: 0; }
+  body { font-size: 8pt; line-height: 1.25; }
+  .sheet { max-width: none; min-height: 0; padding: 0; background: none; box-shadow: none; }
+  .sheet::before, .sheet::after, .drawers, .actions, .demo, .skip, .hole, .ring-stain, .staple, .receipt.extra, .photo figcaption, .clip { display: none; }
+  .more { display: block; font-style: italic; }
+  /* Long quotes are cut at two lines on paper; the web copy has every word. */
+  .typed, .step { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .setup, .whose, .where { display: none; }
+  p { margin-bottom: 4px; }
+  .letterhead { padding: 0 0 3px; margin-bottom: 6px; }
+  .name { font-size: 17pt; }
+  .office { font-size: 7pt; margin: 0; }
+  h1 { font-size: 13pt; margin: 4px 0; }
+  h2 { font-size: 10.5pt; margin-bottom: 2px; }
+  .subject { font-size: 12pt; text-underline-offset: 3px; margin-bottom: 8px; }
+  .verdict { margin: 2px 0 8px; padding: 9px 0 10px; overflow: visible; }
+  .next { padding: 4px 8px; }
+  .reading .verdict .stamp { animation: none; -webkit-mask-image: none; mask-image: none; font-size: 19pt; border-width: 3px; padding: 4px 10px 2px; }
+  .reason { margin: 6px 0; padding-top: 5px; break-inside: avoid; }
+  .reason h2 .title { flex-basis: auto; }
+  .receipt { margin: 4px 0; display: flow-root; }
+  .photo { float: right; width: 52mm; margin: 0 0 4px 8px; padding: 3px; box-shadow: 0 0 0 1px #999; transform: none; }
+  .circled { margin: 2px 30px 6px 0; padding: 8px 16px; }
+  .query { right: -24px; top: -6px; width: 18px; height: 28px; }
+  .step, .whose, .looked, .where { font-size: 7.5pt; margin-bottom: 2px; }
+  .untested, .history { padding-top: 4px; font-size: 7.8pt; }
+  .untested ul, .history ul { margin: 0; padding-left: 14px; }
+  .remark { font-size: 7.8pt; }
+  .signature { width: 80px; height: 20px; }
+  .signed { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin-top: 2px; }
+  .signed br { display: none; }
+  .signed br + span::before { content: ", "; }
+}

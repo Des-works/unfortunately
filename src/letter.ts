@@ -5,7 +5,7 @@ import type { History } from "./memory.ts";
 import { clerkRemark } from "./remark.ts";
 import type { Outcome, Remarker } from "./remark.ts";
 import { CHECKS, clean } from "./types.ts";
-import type { Check, Evidence, RunResult } from "./types.ts";
+import type { Box, Check, Evidence, RunResult } from "./types.ts";
 
 export const CLERK = "P. Nettlewick, Junior Clerk";
 
@@ -78,10 +78,45 @@ function opening(r: RunResult, outcome: Outcome): string[] {
   return lines;
 }
 
-export async function writeLetter(
+export interface Receipt {
+  lines: { label: string; text: string }[];
+  step: number;
+  action: string;
+  screenshot: string;
+  box?: Box;
+}
+
+export interface Reason {
+  n: number;
+  proven: boolean;
+  title: string;
+  /** What happened, or for an opinion what the clerk felt. */
+  body: string[];
+  receipts: Receipt[];
+  quote?: string;
+  step?: { n: number; action: string };
+  fix: string;
+  wording?: string;
+}
+
+export interface Letter {
+  outcome: Outcome;
+  stamp: string;
+  opening: string[];
+  cutShort?: string;
+  reasons: Reason[];
+  also?: string;
+  closed?: string;
+  untested: string[];
+  history?: { since: string; lines: string[] };
+  remark: string;
+}
+
+/** Everything a letter says, before it is laid out as text or as a page. */
+export async function composeLetter(
   r: RunResult,
   options: { history?: History; remarker?: Remarker; verdict?: Verdict } = {},
-): Promise<string> {
+): Promise<Letter> {
   // Proven first: only evidence makes a proven reason, and three is the most anyone gets.
   const proven = CHECKS.map((check) => ({ check, proof: r.evidence.filter((e) => e.check === check) }))
     .filter((x) => x.proof.length > 0);
@@ -92,82 +127,134 @@ export async function writeLetter(
   const outcome: Outcome = shown.length || arguable.length > 1 ? "declined"
     : arguable.length ? "arguing"
     : opened ? "no_grounds" : "not_assessed";
-  const stamp = {
-    declined: "DECLINED, WITH REGRET",
-    arguing: "STILL UNDER ARGUMENT",
-    no_grounds: "NO GROUNDS PROVEN",
-    not_assessed: "NOT ASSESSED",
-  }[outcome];
 
-  const out: string[] = [
-    "THE DEPARTMENT OF REGRET",
-    "Office of Advance Rejections",
-    "",
-    `Re: ${clean(r.url, 300)}`,
-    `Looked at: ${r.at.slice(0, 16).replace("T", " ")} UTC, ${r.size} screen, ${r.mode === "look" ? "look only" : "buttons pressed with your permission"}`,
-    "",
-    "Dear Applicant,",
-    "",
-    ...opening(r, outcome),
-  ];
-  if (r.cut_short) out.push(`I had to stop early (${clean(r.detail)}). What follows is only what I proved before that.`);
-  out.push("", `[ STAMP: ${stamp} ]`);
+  const letter: Letter = {
+    outcome,
+    stamp: {
+      declined: "DECLINED, WITH REGRET",
+      arguing: "STILL UNDER ARGUMENT",
+      no_grounds: "NO GROUNDS PROVEN",
+      not_assessed: "NOT ASSESSED",
+    }[outcome],
+    opening: opening(r, outcome),
+    reasons: [],
+    untested: [],
+    remark: await clerkRemark(outcome, r.run_id, options.remarker),
+  };
+  if (r.cut_short) letter.cutShort = `I had to stop early (${clean(r.detail)}). What follows is only what I proved before that.`;
 
-  shown.forEach(({ check, proof }, i) => {
-    out.push("", `Reason ${i + 1} (PROVEN): ${TITLES[check]}`, `  ${SETUP}`);
-    for (const e of proof) {
-      out.push(`  ${fact(e)}`);
-      if (e.input) out.push(`  I typed: "${clean(e.input)}"`);
-      if (e.asked) out.push(`  The page had asked: "${clean(e.asked)}"`);
-      out.push(`  Receipt: "${clean(e.seen_text, 280)}"`);
-      out.push(`  Step ${e.step}: ${clean(e.action)}${e.screenshot ? `  (screenshot ${e.screenshot})` : "  (no screenshot)"}`);
-    }
-    out.push(`  To fix: ${FIXES[check]}`);
-  });
-  if (proven.length > shown.length) {
-    out.push("", `Also proven, and waiting for next time: ${proven.slice(MAX_REASONS).map((x) => TITLES[x.check]).join("; ")}.`);
+  for (const { check, proof } of shown) {
+    letter.reasons.push({
+      n: letter.reasons.length + 1,
+      proven: true,
+      title: TITLES[check],
+      body: [SETUP],
+      receipts: proof.map((e) => {
+        const lines = [{ label: "", text: fact(e) }];
+        if (e.input) lines.push({ label: "I typed", text: clean(e.input) });
+        if (e.asked) lines.push({ label: "The page had asked", text: clean(e.asked) });
+        lines.push({ label: "Receipt", text: clean(e.seen_text, 280) });
+        return { lines, step: e.step, action: clean(e.action), screenshot: e.screenshot, box: e.box };
+      }),
+      fix: FIXES[check],
+    });
   }
-
-  arguable.forEach((a, i) => {
-    out.push("", `Reason ${shown.length + i + 1} (ARGUABLE, the clerk's opinion): ${KINDS[a.kind]}`, `  ${a.feeling}`);
-    if (a.quote) out.push(`  On the page: "${a.quote}"`);
-    else if (a.step) out.push(`  Step ${a.step.n}: ${clean(a.step.action)}`);
-    out.push(`  To fix: ${a.fix}`);
-    if (a.wording) out.push(`  Try: "${a.wording}"`);
-  });
-
+  if (proven.length > shown.length) {
+    letter.also = `Also proven, and waiting for next time: ${proven.slice(MAX_REASONS).map((x) => TITLES[x.check]).join("; ")}.`;
+  }
+  for (const a of arguable) {
+    letter.reasons.push({
+      n: letter.reasons.length + 1,
+      proven: false,
+      title: KINDS[a.kind],
+      body: [a.feeling],
+      receipts: [],
+      quote: a.quote,
+      step: a.quote || !a.step ? undefined : { n: a.step.n, action: clean(a.step.action) },
+      fix: a.fix,
+      wording: a.wording,
+    });
+  }
   if (options.verdict?.status === "closed") {
-    out.push("", `The opinion desk is closed (${options.verdict.why}). This letter holds only what code could prove.`);
+    letter.closed = `The opinion desk is closed (${options.verdict.why}). This letter holds only what code could prove.`;
   }
 
   if (!["refused", "crashed"].includes(r.kind)) {
-    out.push("", "What I could not test");
     if (opened || r.kind === "github" || r.cut_short) {
       for (const check of CHECKS) {
-        if (r.checks[check] === "not_tested") out.push(`  - ${TITLES[check]}: ${clean(r.notes[check] ?? "not tried")}.`);
+        if (r.checks[check] === "not_tested") letter.untested.push(`${TITLES[check]}: ${clean(r.notes[check] ?? "not tried")}.`);
       }
-    } else out.push("  - All of my checks.");
-    out.push("  - Anything behind a sign in, a payment or a file upload.");
+    } else letter.untested.push("All of my checks.");
+    letter.untested.push("Anything behind a sign in, a payment or a file upload.");
   }
 
   const history = options.history;
   if (history) {
-    out.push("", `Since my last letter (${history.since.slice(0, 10)})`);
+    const lines: string[] = [];
     const list = (label: string, checks: Check[]) => {
-      if (checks.length) out.push(`  ${label}: ${checks.map((c) => TITLES[c]).join("; ")}.`);
+      if (checks.length) lines.push(`${label}: ${checks.map((c) => TITLES[c]).join("; ")}.`);
     };
     list("Fixed (I ran the same check again and it passed)", history.fixed);
     list("Not fixed", history.still);
     list("Not rechecked, so I will not call it fixed", history.unchecked);
     list("New this time", history.fresh);
-    if (!history.fixed.length && !history.still.length && !history.unchecked.length && !history.fresh.length) {
-      out.push("  Nothing to compare: neither letter proved a reason.");
+    if (!lines.length) lines.push("Nothing to compare: neither letter proved a reason.");
+    letter.history = { since: history.since.slice(0, 10), lines };
+  }
+  return letter;
+}
+
+export const lookedAt = (r: RunResult) =>
+  `${r.at.slice(0, 16).replace("T", " ")} UTC, ${r.size} screen, ${r.mode === "look" ? "look only" : "buttons pressed with your permission"}`;
+
+export function letterText(r: RunResult, letter: Letter): string {
+  const out: string[] = [
+    "THE DEPARTMENT OF REGRET",
+    "Office of Advance Rejections",
+    "",
+    `Re: ${clean(r.url, 300)}`,
+    `Looked at: ${lookedAt(r)}`,
+    "",
+    "Dear Applicant,",
+    "",
+    ...letter.opening,
+  ];
+  if (letter.cutShort) out.push(letter.cutShort);
+  out.push("", `[ STAMP: ${letter.stamp} ]`);
+
+  let also = letter.also;
+  const alsoBefore = () => {
+    if (also) out.push("", also);
+    also = undefined;
+  };
+  for (const reason of letter.reasons) {
+    if (reason.proven) {
+      out.push("", `Reason ${reason.n} (PROVEN): ${reason.title}`, `  ${reason.body[0]}`);
+      for (const receipt of reason.receipts) {
+        for (const line of receipt.lines) out.push(line.label ? `  ${line.label}: "${line.text}"` : `  ${line.text}`);
+        out.push(`  Step ${receipt.step}: ${receipt.action}${receipt.screenshot ? `  (screenshot ${receipt.screenshot})` : "  (no screenshot)"}`);
+      }
+      out.push(`  To fix: ${reason.fix}`);
+    } else {
+      alsoBefore();
+      out.push("", `Reason ${reason.n} (ARGUABLE, the clerk's opinion): ${reason.title}`, `  ${reason.body[0]}`);
+      if (reason.quote) out.push(`  On the page: "${reason.quote}"`);
+      else if (reason.step) out.push(`  Step ${reason.step.n}: ${reason.step.action}`);
+      out.push(`  To fix: ${reason.fix}`);
+      if (reason.wording) out.push(`  Try: "${reason.wording}"`);
     }
+  }
+  alsoBefore();
+  if (letter.closed) out.push("", letter.closed);
+
+  if (letter.untested.length) out.push("", "What I could not test", ...letter.untested.map((u) => `  - ${u}`));
+  if (letter.history) {
+    out.push("", `Since my last letter (${letter.history.since})`, ...letter.history.lines.map((l) => `  ${l}`));
   }
 
   out.push(
     "",
-    `Margin note from the clerk (a remark, not evidence): ${await clerkRemark(outcome, r.run_id, options.remarker)}`,
+    `Margin note from the clerk (a remark, not evidence): ${letter.remark}`,
     "",
     "Yours, with regret,",
     CLERK,
@@ -175,4 +262,11 @@ export async function writeLetter(
     "",
   );
   return out.join("\n");
+}
+
+export async function writeLetter(
+  r: RunResult,
+  options: { history?: History; remarker?: Remarker; verdict?: Verdict } = {},
+): Promise<string> {
+  return letterText(r, await composeLetter(r, options));
 }

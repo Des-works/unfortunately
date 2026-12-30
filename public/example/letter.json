@@ -1,0 +1,103 @@
+{
+  "id": "1gdbJbv9mFTWibDS",
+  "at": "2026-12-30T01:44:54.792Z",
+  "origin": "owner",
+  "url": "http://fixtures.test/example",
+  "mode": "press",
+  "size": "laptop",
+  "kind": "page",
+  "cut_short": false,
+  "looked": "2026-12-30 01:44 UTC, laptop screen, buttons pressed with your permission",
+  "demo_links": [],
+  "duration_ms": 11193,
+  "letter": {
+    "outcome": "declined",
+    "stamp": "DECLINED, WITH REGRET",
+    "opening": [
+      "Unfortunately, the Department cannot let this one through as it stands."
+    ],
+    "reasons": [
+      {
+        "n": 1,
+        "proven": true,
+        "title": "Asking for the same thing again",
+        "body": [
+          "The Department has noted the following."
+        ],
+        "receipts": [
+          {
+            "lines": [
+              {
+                "label": "",
+                "text": "I gave a sensible answer twice. Both times the same question came back, with no result and no complaint."
+              },
+              {
+                "label": "Receipt",
+                "text": "Tell me a bit more about them."
+              }
+            ],
+            "step": 5,
+            "action": "typed \"We are two people. The users are stall o...\" and pressed \"Write my note\"",
+            "screenshot": "ev_2.jpg",
+            "box": {
+              "x": 0.22181551976573938,
+              "y": 0.3424479166666667,
+              "w": 0.18896412884333824,
+              "h": 0.02734375
+            }
+          }
+        ],
+        "fix": "After a valid answer, show a result, or say exactly what is still missing."
+      },
+      {
+        "n": 2,
+        "proven": true,
+        "title": "Leftover template text",
+        "body": [
+          "The Department has noted the following."
+        ],
+        "receipts": [
+          {
+            "lines": [
+              {
+                "label": "",
+                "text": "Template text that was meant to be filled in is showing."
+              },
+              {
+                "label": "Receipt",
+                "text": "Sample note: Dear [recipient name], every time I see this scarf I will think of you."
+              }
+            ],
+            "step": 2,
+            "action": "read and scrolled the first page",
+            "screenshot": "ev_1.jpg",
+            "box": {
+              "x": 0.35293512079062955,
+              "y": 0.23893229166666666,
+              "w": 0.1025805270863836,
+              "h": 0.027343750000000028
+            }
+          }
+        ],
+        "fix": "Replace the leftover with the real words or the real value, or remove that line."
+      },
+      {
+        "n": 3,
+        "proven": false,
+        "title": "Words any product could use",
+        "body": [
+          "I read \"seamless gifting\" and then \"Thoughtful notes in one step.\" Neither line tells me what goes in, what comes out, or why I should believe either one."
+        ],
+        "receipts": [],
+        "quote": "GiftWrite unlocks seamless gifting",
+        "fix": "Replace the headline with a plain statement of what the tool does, using the page's own phrase: \"Thoughtful notes in one step.\"",
+        "wording": "GiftWrite: thoughtful notes in one step."
+      }
+    ],
+    "untested": [
+      "Passing nonsense: the main action does not claim to check or verify anything.",
+      "Anything behind a sign in, a payment or a file upload."
+    ],
+    "remark": "The Department sends sympathies and a lukewarm mince pie."
+  }
+}

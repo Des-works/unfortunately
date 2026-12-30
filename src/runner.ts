@@ -11,7 +11,7 @@ import { findLeftovers, looksLikeDocs } from "./checks/leftovers.ts";
 import { findTarget, isVerifyAction, judgeAllClear, judgeStuck, NONSENSE, statedRule, validValue } from "./checks/press.ts";
 import type { Round, Target, Verdict } from "./checks/press.ts";
 import { gateOn, hasWayIn } from "./checks/untestable.ts";
-import { readPage } from "./page-read.ts";
+import { boxOf, readPage } from "./page-read.ts";
 import type { Link, Snapshot } from "./page-read.ts";
 import { startProxy } from "./proxy.ts";
 import type { CheckingProxy } from "./proxy.ts";
@@ -45,6 +45,8 @@ export interface RunOptions {
   /** Folder for this run's screenshots. A sub-folder named after the run is created. */
   outDir: string;
   onStep?: (step: Step) => void;
+  /** Given by a caller that needs the run's name before it starts. */
+  runId?: string;
   test?: TestHooks;
   limits?: Partial<typeof LIMITS>;
 }
@@ -192,12 +194,15 @@ interface Loaded {
   popups: () => number;
 }
 
+/** Long enough that a letter's link cannot be guessed. */
+export const newRunId = () => randomBytes(12).toString("base64url");
+
 export async function run(options: RunOptions): Promise<RunResult> {
   const limits = { ...LIMITS, ...options.limits };
   limits.hardMs = Math.min(limits.hardMs, LIMITS.hardMs);
   const started = Date.now();
   const result: RunResult = {
-    run_id: randomBytes(12).toString("base64url"),
+    run_id: options.runId ?? newRunId(),
     url: shownUrl(options.url),
     origin: options.origin ?? "visitor",
     mode: options.mode,
@@ -258,6 +263,7 @@ export async function run(options: RunOptions): Promise<RunResult> {
     const at = result.steps.at(-1)!;
     const id = `ev_${result.evidence.length + 1}`;
     const shot = await shoot(page, id, find);
+    const box = shot.file ? await boxOf(page, find) : undefined;
     result.checks[check] = "found";
     delete result.notes[check];
     result.evidence.push({
@@ -265,6 +271,7 @@ export async function run(options: RunOptions): Promise<RunResult> {
       seen_text: scrub(seen).slice(0, 300), screenshot: shot.file, sha256: shot.sha256,
       at: new Date().toISOString(), after_press: afterPress, ...extra,
       ...(extra.asked && { asked: scrub(extra.asked) }),
+      ...(box && { box }),
     });
   }
 
