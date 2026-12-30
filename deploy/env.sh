@@ -3,7 +3,8 @@
 # 30 December 2026. NOT YET RUN against Fly. On Windows, run from Git Bash.
 set -euo pipefail
 
-: "${ORG:?set ORG to your Fly organization slug}"
+ORG=${ORG:-personal}
+if [ -z "${FLY_CONFIG_DIR:-}" ] && [ -d /d/Tools/fly/config ]; then export FLY_CONFIG_DIR='D:\Tools\fly\config'; fi
 CONTROL=${CONTROL:-control}
 RUNNER=${RUNNER:-runner}
 APP=/home/sprite/app
@@ -30,6 +31,12 @@ pick() { node -e 'let t="";process.stdin.on("data",c=>t+=c).on("end",()=>{const 
 
 # Every object in the JSON, whatever it is wrapped in.
 ALL='const all=(v)=>v&&typeof v==="object"?[v,...Object.values(v).flatMap(all)]:[];'
+
+# The gateway address of the connector for a host that the control may use, or nothing.
+gateway() {
+  fly sprites connectors list -o "$ORG" -s "$CONTROL" --json |
+    pick "(d.connections||[]).find(c=>c.upstream_host==='$1')?.gateway_base_url"
+}
 
 clean_checkpoint() {
   fly sprites checkpoint list -o "$ORG" -s "$RUNNER" --json |

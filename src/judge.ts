@@ -400,7 +400,9 @@ export async function judge(
     });
     verdict = { ...checkAnswer(text, result, limit), usage, ms: 0 };
   } catch (error) {
-    return closed((error as Error).name === "TimeoutError" ? "the model took too long" : "the model could not be reached");
+    const { name } = error as Error;
+    if (name === "DaySpent") return closed("the clerk has given out today's share of opinions");
+    return closed(name === "TimeoutError" ? "the model took too long" : "the model could not be reached");
   }
   if (verdict.reasons.length) {
     const complaints = verdict.reasons.map((r, i) =>

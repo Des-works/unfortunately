@@ -118,8 +118,12 @@ export function createRemote(options: RemoteOptions): Remote {
         if (type === "error") failed = true;
         if (type === "restore" || type === "complete") finished = true;
       });
-      if (status !== 200 || failed || !finished) return false;
-    } catch {
+      if (status !== 200 || failed || !finished) {
+        console.error(`restore: answered ${status}`);
+        return false;
+      }
+    } catch (error) {
+      console.error(`restore: ${clean((error as Error).message, 120)}`);
       return false;
     }
     // A restored runner restarts, so it must come back with a new boot name.

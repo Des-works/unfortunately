@@ -8,15 +8,4 @@ else
   fly sprites grants create -o "$ORG" ctl-run --service run --source-label controller --target-label worker --description "control calls the runner"
 fi
 
-cat <<TEXT
-
-Two connectors are made by the owner, once, in the Fly dashboard. Both limited
-to Sprites with the label controller. Keys go into the connector, never here.
-  1. OpenRouter, for the opinion desk.
-  2. A custom API, base https://api.sprites.dev, holding a scoped token for the
-     runner only, with read and restore (docs: sprites-2/scoped-tokens). Allow
-     only POST /v1/sprites/$RUNNER/restore in its policy.
-Then run 70-configure.sh with RESET_GATEWAY set to the custom connector's
-gateway_base_url:
-  fly sprites connectors list -o $ORG -s $CONTROL --json
-TEXT
+echo "Next: the owner makes the restore token and its connector, then runs deploy/finish.sh."
