@@ -105,7 +105,10 @@ export async function readPage(page: Page): Promise<Snapshot> {
     const order = new Set<Element>();
     const pictures = new Map<Element, string>();
     let read = 0;
+    // Space that sat in a node of its own, or a line break: without it two words run together.
+    let gap = "";
     for (const node of nodes) {
+      if (node.nodeType === 1 ? (node as Element).tagName === "BR" : node.nodeType === 3 && !node.nodeValue?.trim()) gap = " ";
       if (node.nodeType === 1 && (node as Element).matches("img,[role=img]") && pictures.size < 40) {
         const el = node as Element;
         const label = clip(el.getAttribute("alt") || el.getAttribute("aria-label"), 100);
@@ -135,13 +138,14 @@ export async function readPage(page: Page): Promise<Snapshot> {
       }
       if (parent.closest("code,kbd,samp")) coded.add(block);
       order.add(block);
-      blocks.set(block, (blocks.get(block) ?? "") + spaced + node.nodeValue);
+      blocks.set(block, (blocks.get(block) ?? "") + (spaced || gap) + node.nodeValue);
       if (parent.closest("h1,h2,h3,[role=heading]")) heads.add(block);
       const r = parent.getBoundingClientRect();
       const top = topOf(parent);
       if (top < innerHeight && top + r.height > 0 && !parent.closest("a,button,nav,[role=button],[role=navigation]")) {
-        first.set(block, (first.get(block) ?? "") + node.nodeValue);
+        first.set(block, (first.get(block) ?? "") + gap + node.nodeValue);
       }
+      gap = "";
     }
     const unique = (m: Map<Element, string>, n: number) =>
       [...new Set([...m.values()].map((s) => clip(s, 600)).filter(Boolean))].slice(0, n);

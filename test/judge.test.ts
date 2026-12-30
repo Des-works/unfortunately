@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { brief, findQuote, judge } from "../src/judge.ts";
+import { bareWhatIs, brief, checkAppeal, findQuote, judge, shapeOf } from "../src/judge.ts";
 import { writeLetter } from "../src/letter.ts";
 import { chatModel, modelFromEnv } from "../src/model.ts";
 import { run } from "../src/runner.ts";
@@ -52,7 +52,7 @@ function page(more: Partial<RunResult> = {}): RunResult {
     checks: Object.fromEntries(CHECKS.map((c) => [c, "not_found"])) as RunResult["checks"],
     notes: {}, evidence: [], visited: [], demo_links: [], waited_ms: 0, duration_ms: 1, cut_short: false,
     steps: [{ n: 1, action: "opened https://example.com/ on a laptop screen", at: "" }],
-    page: { lines, headings: ["Text a number."], firstScreen: lines, controls: [{ type: "button", text: "Start now" }], screenshot: "" },
+    page: { title: "Text a number", lines, headings: ["Text a number."], firstScreen: lines, controls: [{ type: "button", text: "Start now" }], screenshot: "" },
     ...more,
   };
 }
@@ -119,7 +119,7 @@ test("one arguable reason is still being argued, two are Unfortunately", async (
   const one = await sit([reason()]);
   assert.match(one.letter, /Regrettably, we are still arguing about this one\./);
   assert.match(one.letter, /STILL UNDER ARGUMENT/);
-  assert.doesNotMatch(one.letter, /Unfortunately/);
+  assert.doesNotMatch(one.letter, /Unfortunately,/);
   assert.match(one.letter, /Reason 1 \(ARGUABLE, the clerk's opinion\): A name dropped without a reason/);
   assert.match(one.letter, /On the page: "Built on iMessage"\n {2}To fix: Say what iMessage adds\./);
   const two = await sit([
@@ -139,7 +139,8 @@ test("proven comes first and three is the limit", async () => {
       seen_text: "[your idea]", screenshot: "", sha256: "", at: "", after_press: false,
     }],
   });
-  const four = ["Text a number.", "Get a pitch.", "Built on iMessage", "Start now"].map((quote) => reason({ quote }));
+  const openings = ["Why text a number at all?", "My worry is the pitch.", "I would like to see one message first.", "I came for a button."];
+  const four = ["Text a number.", "Get a pitch.", "Built on iMessage", "Start now"].map((quote, i) => reason({ quote, feeling: openings[i] }));
   const { verdict, letter } = await sit(four, proven);
   assert.equal(verdict.reasons.length, 2);
   assert.deepEqual(verdict.dropped.map((d) => d.why), Array(2).fill("over the limit of three reasons"));
@@ -244,5 +245,56 @@ test("saying what I did not do is allowed", async () => {
 
 test("plain talk about a named company's keys is not mistaken for talk about people", async () => {
   const { verdict } = await sit([reason({ feeling: "I cannot tell who they are or what they can open." })]);
+  assert.equal(verdict.reasons.length, 1, JSON.stringify(verdict.dropped));
+});
+
+const also = (quote: string, feeling: string) => reason({ quote, feeling });
+
+test("two reasons never share a shape", async () => {
+  assert.equal(shapeOf('Why must I text?'), "why");
+  assert.equal(shapeOf('My eye went from "Get a pitch" to "Start now".'), "pair");
+  const { verdict } = await sit([also("Text a number.", "Why a number?"), also("Get a pitch.", "Why a pitch?"), also("Start now", "My finger stopped there.")]);
+  assert.equal(verdict.reasons.length, 2);
+  assert.deepEqual(verdict.dropped.map((d) => d.why), ["the same shape as a reason above"]);
+});
+
+test("asking what something is only counts when it is the thing to press", () => {
+  const text = page().page!;
+  assert.equal(bareWhatIs("What is iMessage?", text), true);
+  assert.equal(bareWhatIs("I do not know who Zama is.", text), true);
+  assert.equal(bareWhatIs("I still cannot tell what Start is for.", text), false);
+  assert.equal(bareWhatIs("What is Start?", { ...text, controls: [{ type: "button", text: "Start now" }] }), false);
+  assert.equal(bareWhatIs("I cannot tell who they are.", text), false);
+});
+
+test("an answer found elsewhere on the page drops the reason, and only that", () => {
+  const text = page().page!;
+  const reasons = [
+    { kind: "other" as const, feeling: "Why iMessage?", fix: "Say why.", quote: "Built on iMessage" },
+    { kind: "identity" as const, feeling: "My guess is wrong.", fix: "Say more.", quote: "Get a pitch", wording: "Get a pitch now." },
+  ];
+  const rule = (rulings: object[]) => checkAppeal(JSON.stringify({ rulings }), reasons, text);
+  assert.equal(rule([{ n: 1, answered: true, quote: "Text a number." }]).reasons.length, 1);
+  // Words that are not there, or that are the complaint itself, answer nothing.
+  assert.equal(rule([{ n: 1, answered: true, quote: "We explain iMessage below" }]).reasons.length, 2);
+  assert.equal(rule([{ n: 1, answered: true, quote: "Built on iMessage" }]).reasons.length, 2);
+  assert.equal(rule([{ n: 2, answered: false, wording_changes_meaning: true }]).reasons[1]!.wording, undefined);
+  assert.equal(checkAppeal("not json", reasons, text).reasons.length, 2);
+});
+
+test("a date is never called past, and a boast is not asked to prove itself", async () => {
+  const { verdict } = await sit([also("Get a pitch.", "My eye stayed on a date that has passed."), reason({ quote: "Text a number.", kind: "unproven_claim" })]);
+  assert.equal(verdict.reasons.length, 1, JSON.stringify(verdict.dropped));
+  const boast = page();
+  boast.page!.lines.push("The largest pitch service");
+  const two = await sit([reason({ quote: "The largest pitch service", kind: "unproven_claim" })], boast);
+  assert.match(two.verdict.dropped[0]!.why, /boast/);
+  assert.equal(bareWhatIs("Which company is Zama, and why does it matter?", page().page!), true);
+});
+
+test("a version number does not end a question, and a number that is gone is not a date", async () => {
+  const lines = page();
+  lines.page!.lines.push("Written by gemini-3.5 today");
+  const { verdict } = await sit([reason({ quote: "gemini-3.5 today", feeling: "Which writes my reply, gemini-3.5 or my number that is gone for good?" })], lines);
   assert.equal(verdict.reasons.length, 1, JSON.stringify(verdict.dropped));
 });

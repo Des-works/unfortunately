@@ -8,7 +8,9 @@ export type Origin = "owner" | "visitor" | "schedule";
 
 export type Kind =
   | "page" | "slow" | "never_loaded" | "cookie_wall" | "bot_block"
-  | "github" | "dead_link" | "non_english" | "refused" | "crashed";
+  | "github" | "dead_link" | "non_english" | "refused" | "crashed"
+  /** Visitor links are shut: nothing was opened. */
+  | "closed";
 
 /** Text from a page is data: one line, no control characters, no long dashes. */
 export function clean(text: string, max = 220): string {
@@ -53,6 +55,7 @@ export interface Box {
 
 /** What the opinion desk reads. Untrusted data, kept out of memory. */
 export interface PageText {
+  title: string;
   lines: string[];
   headings: string[];
   firstScreen: string[];

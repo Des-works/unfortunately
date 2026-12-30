@@ -171,6 +171,7 @@ function pageText(reads: Snapshot[], screenshot: string): PageText {
     ...after.links.filter((l) => l.visible).map((l) => ({ type: "link" as const, text: l.text })),
   ].filter((c) => c.text);
   return {
+    title: scrub(after.title || first.title),
     lines: lines.map(scrub),
     headings: both(after.headings, first.headings).map(scrub),
     firstScreen: first.firstScreen.map(scrub),
