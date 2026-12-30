@@ -11,6 +11,8 @@ import { findLeftovers, looksLikeDocs } from "./checks/leftovers.ts";
 import { findTarget, isVerifyAction, judgeAllClear, judgeStuck, NONSENSE, statedRule, validValue } from "./checks/press.ts";
 import type { Round, Target, Verdict } from "./checks/press.ts";
 import { gateOn, hasWayIn } from "./checks/untestable.ts";
+import { blankScreen, BOT_BLOCK, checkHead, checkLinks, checkPhone, checkPictures, linksToTry } from "./checks/visit.ts";
+import type { Finding } from "./checks/visit.ts";
 import { boxOf, readPage } from "./page-read.ts";
 import type { Link, Snapshot } from "./page-read.ts";
 import { startProxy } from "./proxy.ts";
@@ -30,10 +32,13 @@ export const LIMITS = {
   slowMs: 5_000,
   followedLinks: 3,
   /** No new page is followed after this, and each one gets less time than the first. */
-  followUntilMs: 35_000,
+  followUntilMs: 30_000,
   followGotoMs: 10_000,
   followContentMs: 5_000,
-  screenshots: 10,
+  /** A first screen still empty now is a reason. */
+  blankMs: 10_000,
+  linksMs: 16_000,
+  screenshots: 12,
   bytes: 25 * 1024 * 1024,
 };
 
@@ -59,10 +64,11 @@ class Stop extends Error {
   }
 }
 
-const BOT_BLOCK = /just a moment|verify (that )?you are (a )?human|checking your browser|captcha|unusual traffic|access denied|are you a robot/i;
 /** Whole labels only: "Allow necessary and optional cookies" is not a refusal. */
 const REJECT = /^(?:(?:reject|decline|deny|refuse)(?: all)?(?: (?:non-essential|optional))?(?: cookies)?|(?:(?:accept|allow|use) )?(?:only (?:essential|necessary)(?: cookies)?|(?:essential|necessary)(?: cookies)? only)|continue without accepting)$/i;
 const NO_FOLLOW = /log ?out|sign ?out|log ?in|sign ?in|sign ?up|register|delete|remove|unsubscribe|buy|checkout|cart|pay|subscribe|download|\.(pdf|zip|exe|dmg|apk|png|jpe?g|gif|webp|svg|ico|mp4|mp3|txt|md|json|xml|csv|ya?ml)$/i;
+
+const response2xx = (response: Response | null) => response !== null && response.status() < 300;
 
 export const isRefusal = (label: string) => REJECT.test(label.trim().replace(/[.!]+$/, ""));
 
@@ -235,26 +241,49 @@ export async function run(options: RunOptions): Promise<RunResult> {
   };
 
   let shots = 0;
-  async function shoot(page: Page, name: string, find?: string): Promise<{ file: string; sha256: string }> {
-    if (shots >= limits.screenshots) return { file: "", sha256: "" };
-    shots += 1;
-    if (find) {
-      await page.getByText(find.slice(0, 60)).first().scrollIntoViewIfNeeded({ timeout: 1000 }).catch(() => {});
-    }
+  async function photo(page: Page, timeout = 10_000): Promise<Buffer | undefined> {
     try {
-      // A receipt is worth waiting for on a slow-drawing page; the first look is not.
-      const timeout = name === "first" ? 10_000 : 25_000;
       // Whatever sits in a filled box is not ours to keep.
       const masked = page.frames();
       for (const frame of masked) await frame.evaluate(markFilled);
       const mask = masked.map((frame) => frame.locator("[data-uf-filled]"));
-      const image = await page.screenshot({ type: "jpeg", quality: 70, timeout, mask, maskColor: "#555555" });
-      await mkdir(dir, { recursive: true });
-      await writeFile(join(dir, `${name}.jpg`), image);
-      return { file: `${name}.jpg`, sha256: createHash("sha256").update(image).digest("hex") };
+      return await page.screenshot({ type: "jpeg", quality: 70, timeout, mask, maskColor: "#555555" });
     } catch {
-      return { file: "", sha256: "" };
+      return undefined;
     }
+  }
+
+  async function keep(image: Buffer | undefined, name: string): Promise<{ file: string; sha256: string }> {
+    if (!image || shots >= limits.screenshots) return { file: "", sha256: "" };
+    shots += 1;
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, `${name}.jpg`), image);
+    return { file: `${name}.jpg`, sha256: createHash("sha256").update(image).digest("hex") };
+  }
+
+  async function shoot(page: Page, name: string, find?: string): Promise<{ file: string; sha256: string }> {
+    if (shots >= limits.screenshots) return { file: "", sha256: "" };
+    if (find) {
+      await page.getByText(find.slice(0, 60)).first().scrollIntoViewIfNeeded({ timeout: 1000 }).catch(() => {});
+    }
+    // A receipt is worth waiting for on a slow-drawing page; the first look is not.
+    return keep(await photo(page, name === "first" ? 10_000 : 25_000), name);
+  }
+
+  /** A finding that arrives with its own proof, taken when it was seen. */
+  async function file(f: Finding, pageUrl: string): Promise<void> {
+    const at = result.steps.at(-1)!;
+    const id = `ev_${result.evidence.length + 1}`;
+    const shot = await keep(f.image, id);
+    result.checks[f.check] = "found";
+    delete result.notes[f.check];
+    result.evidence.push({
+      id, check: f.check, rule: f.rule, step: at.n, action: at.action, page_url: shownUrl(pageUrl),
+      seen_text: scrub(f.seen).slice(0, 300), screenshot: shot.file, sha256: shot.sha256,
+      at: new Date().toISOString(), after_press: false,
+      ...(f.box && shot.file && { box: f.box }),
+      ...(f.size && { size: f.size }),
+    });
   }
 
   async function record(
@@ -378,6 +407,8 @@ export async function run(options: RunOptions): Promise<RunResult> {
     let readableAt = 0;
     let last = "";
     let stable = 0;
+    let looked = followed || result.checks.blank_start === "found";
+    let empty = false;
     while (Date.now() - begin < gotoMs + contentMs && !timedOut) {
       // A navigation in progress can break one read; the next one will do.
       snap = await readPage(page).catch(() => snap);
@@ -387,8 +418,14 @@ export async function run(options: RunOptions): Promise<RunResult> {
       if (snap && meaningful(snap)) readableAt ||= Date.now();
       if (snap && meaningful(snap) && stable >= 3 && (!snap.busy || Date.now() - begin > contentMs)) break;
       await page.waitForTimeout(300);
+      if (!looked && Date.now() - begin >= limits.blankMs) {
+        looked = true;
+        empty = !failure && response2xx(status) && Boolean(await blankScreen(page, photo));
+      }
       if (Date.now() - begin > contentMs && (failure || !readableAt)) break;
     }
+
+    if (empty) await confirmBlank(context, url);
 
     const code = response?.status() ?? 200;
     const words = snap ? `${snap.title} ${snap.lines.join(" ")}` : "";
@@ -424,6 +461,23 @@ export async function run(options: RunOptions): Promise<RunResult> {
       }
     }
     return { page, snap, inflight: () => inflight, popups: () => popups };
+  }
+
+  /** A second visit, with its own clock. Only two empty screens make a reason. */
+  async function confirmBlank(context: BrowserContext, url: string): Promise<void> {
+    const page = await context.newPage();
+    let turnedAway = false;
+    page.on("response", (r) => { turnedAway ||= [401, 403, 429].includes(r.status()); });
+    const begin = Date.now();
+    const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: limits.blankMs }).catch(() => null);
+    await page.waitForTimeout(Math.max(0, limits.blankMs - (Date.now() - begin)));
+    const image = response && response.status() < 300 && !turnedAway && !proxy!.stats.capped ? await blankScreen(page, photo) : undefined;
+    if (image) {
+      const seconds = Math.round(limits.blankMs / 1000);
+      step(`loaded the page a second time and waited ${seconds} seconds`);
+      await file({ check: "blank_start", rule: "empty", seen: `nothing to read or press after ${seconds} seconds, on both visits`, image }, url);
+    }
+    await page.close().catch(() => {});
   }
 
   async function review(context: BrowserContext, proxy: CheckingProxy, target: URL): Promise<void> {
@@ -480,6 +534,15 @@ export async function run(options: RunOptions): Promise<RunResult> {
     step("read and scrolled the first page");
     await leftovers(home);
 
+    const homeUrl = home.page.url();
+    const own = () => proxy.stats.capped || timedOut;
+    const links = linksToTry(home.snap.links, homeUrl);
+    const whyNot = (host: string) => [...proxy.refusals].reverse().find((r) => r.host === host)?.kind;
+    const failed = () => null;
+    const linking = checkLinks(context, links, whyNot, photo, Date.now() + limits.linksMs).catch(failed);
+    const phoneContext = newContext(context.browser()!, "phone");
+    const phoning = phoneContext.then((phone) => checkPhone(phone, homeUrl, photo)).catch(failed);
+
     // What appears later counts too, and is photographed while it is still there.
     const shown = new Set([...asFirstSeen.lines, ...home.snap.lines]);
     const reads = [asFirstSeen, home.snap];
@@ -504,6 +567,32 @@ export async function run(options: RunOptions): Promise<RunResult> {
     }
     if (grew) step("watched the first page and more text appeared by itself");
     if (english) result.page = pageText(reads, firstShot.file);
+
+    if (result.checks.blank_start !== "found") result.checks.blank_start = "not_found";
+    const linked = await linking;
+    const phoned = await phoning;
+    const head = await checkHead(context, home.page).catch(failed);
+    const pictures = await checkPictures(context, home.page, photo).catch(failed);
+    await phoneContext.then((phone) => phone.close()).catch(() => {});
+    if (timedOut) throw new Error("time limit");
+    /** Files what was found, or marks the check as passed or not tried. */
+    const settle = async (check: Check, tested: boolean, found: Finding[], action: string, why: string) => {
+      const mine = found.filter((f) => f.check === check);
+      if (mine.length) {
+        step(action);
+        for (const f of mine) await file(f, homeUrl);
+      } else if (tested && !own()) result.checks[check] = "not_found";
+      else note(check, why);
+    };
+    await settle("broken_link", Boolean(linked && linked.tried === links.length), linked?.found ?? [],
+      `opened ${linked?.tried ?? 0} of the first page's links, and the failing ones twice`, "I did not get through the links");
+    await settle("broken_picture", Boolean(pictures), pictures ?? [],
+      "asked again for the pictures that did not load", "I could not check the pictures");
+    await settle("phone_layout", Boolean(phoned?.tested), phoned?.found ?? [],
+      "opened the page on a 390 px phone screen", "it would not open on a phone screen");
+    for (const check of ["default_name", "share_preview"] as const) {
+      await settle(check, Boolean(head?.tested), head?.found ?? [], "read the page's title, icon and share tags", "I could not read the page's head");
+    }
 
     const gate = hasWayIn(home.snap) ? null : gateOn(home.snap);
     let wayInElsewhere = false;

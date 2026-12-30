@@ -1,6 +1,10 @@
 import type { Size } from "./browser.ts";
 
-export const CHECKS = ["stuck", "all_clear", "untestable", "leftovers"] as const;
+/** Worst first: a letter takes its reasons in this order. */
+export const CHECKS = [
+  "blank_start", "untestable", "stuck", "all_clear", "broken_link", "leftovers",
+  "phone_layout", "broken_picture", "default_name", "share_preview",
+] as const;
 export type Check = (typeof CHECKS)[number];
 export type Status = "found" | "not_found" | "not_tested";
 export type Mode = "look" | "press";
@@ -11,6 +15,9 @@ export type Kind =
   | "github" | "dead_link" | "non_english" | "refused" | "crashed"
   /** Visitor links are shut: nothing was opened. */
   | "closed";
+
+/** Small things. On their own they never earn an "Unfortunately". */
+export const MINOR: ReadonlySet<Check> = new Set<Check>(["default_name", "share_preview"]);
 
 /** Text from a page is data: one line, no control characters, no long dashes. */
 export function clean(text: string, max = 220): string {
@@ -44,6 +51,8 @@ export interface Evidence {
   asked?: string;
   /** Where the words sit in the screenshot, as fractions of its width and height. */
   box?: Box;
+  /** Set when the screenshot is a phone screen whatever the run's size was. */
+  size?: "phone";
 }
 
 export interface Box {

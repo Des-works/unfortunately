@@ -16,7 +16,7 @@ export interface Ask {
   image?: Buffer;
   /** For the whole ask, every model tried. */
   timeoutMs: number;
-  /** Small work: only the last model on the list, the one with calls to spare. */
+  /** Small work: only the last model on the list. It takes the second look and writes no opinions. */
   spare?: boolean;
 }
 
@@ -122,7 +122,7 @@ async function send(call: Call, timeoutMs: number): Promise<{ text: string; usag
   return { text, usage };
 }
 
-/** `names` is one model or a comma separated list, tried in that order. */
+/** `names` is one model, or a comma separated list: all but the last write, in that order. */
 export function chatModel(baseUrl: string, names: string, options: ModelOptions = {}): Model {
   const base = baseUrl.replace(/\/+$/, "");
   const build = base.endsWith("/v1beta") ? geminiCall : chatCall;
@@ -139,7 +139,8 @@ export function chatModel(baseUrl: string, names: string, options: ModelOptions 
         today = date;
         calls.clear();
       }
-      const open = list.slice(request.spare ? -1 : 0).filter((n) => (calls.get(n) ?? 0) < limit);
+      const mine = request.spare ? list.slice(-1) : list.length > 1 ? list.slice(0, -1) : list;
+      const open = mine.filter((n) => (calls.get(n) ?? 0) < limit);
       const deadline = Date.now() + request.timeoutMs;
       // The models ahead of the last share three fifths of the time; the rest is kept for it.
       const ahead = deadline - request.timeoutMs * 0.4;
@@ -159,9 +160,6 @@ export function chatModel(baseUrl: string, names: string, options: ModelOptions 
     },
   };
 }
-
-/** For our own letters: they leave the better models' daily calls to visitors. */
-export const spareOnly = (model: Model | null): Model | null => model && { ask: (request) => model.ask({ ...request, spare: true }) };
 
 /** MODEL_BASE_URL and MODEL_NAME. Without both there is no model. MODEL_DAILY_LIMIT is optional. */
 export function modelFromEnv(env: NodeJS.ProcessEnv = process.env): Model | null {

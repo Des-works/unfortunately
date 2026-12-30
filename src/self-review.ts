@@ -1,7 +1,6 @@
 // The agent writes to itself. Only these letters go in the filing cabinet.
 // UF_OWN_ENTRY=https://our.site npm run self-review [-- --schedule] [-- --press]
 import { fileURLToPath } from "node:url";
-import { modelFromEnv, spareOnly } from "./model.ts";
 import { remoteFromEnv } from "./remote.ts";
 import { review } from "./store.ts";
 
@@ -18,7 +17,7 @@ if (!own) {
     mode: process.argv.includes("--press") ? "press" : "look",
     origin: process.argv.includes("--schedule") ? "schedule" : "owner",
     dataDir: process.env.UF_DATA || fileURLToPath(new URL("../data/", import.meta.url)),
-    model: spareOnly(modelFromEnv()),
+    model: null,
     onStep: (s) => console.error(`  ${s.n}. ${s.action}`),
   });
   console.log(`Filed ${filed.id}: ${filed.letter.stamp}`);

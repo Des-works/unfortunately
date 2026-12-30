@@ -322,7 +322,7 @@ describe("in a real browser", () => {
     });
     const worst = await filedFrom(result("slow", {
       cut_short: true,
-      checks: { stuck: "found", all_clear: "found", leftovers: "found", untestable: "not_tested" },
+      checks: { ...result("slow").checks, stuck: "found", all_clear: "found", leftovers: "found", untestable: "not_tested" },
       notes: { untestable: "I found no main action to try or to be locked out of" },
       evidence: [receipt("stuck", 1), receipt("all_clear", 2), receipt("leftovers", 3), receipt("leftovers", 4), receipt("leftovers", 5)],
     }));

@@ -38,9 +38,9 @@ test("the letter opens with Unfortunately only when there is evidence", async ()
 
 test("the letter carries the receipt and a fix, with no long dashes or control characters", async () => {
   const letter = await writeLetter(result(Object.fromEntries(CHECKS.map((c) => [c, "found"]))));
-  assert.equal(letter.match(/To fix:/g)!.length, 3);
+  assert.equal(letter.match(/To appeal:/g)!.length, 3);
   assert.equal(letter.match(/The Department has noted the following\./g)!.length, 3);
-  assert.match(letter, /Also proven, and waiting for next time: Leftover template text\./);
+  assert.match(letter, /Also proven, and waiting for next time: .*Leftover template text;/);
   assert.match(letter, /your similar project/);
   assert.doesNotMatch(letter, /[\u2010-\u2015\u2212\u001b]/);
 });
@@ -167,7 +167,7 @@ test("the applicant is greeted by name only when the title gives a clean one", (
 
 test("checks left out for the same reason are said once", () => {
   const why = "I only looked, so I did not type or press anything";
-  const checks = { stuck: "not_tested", all_clear: "not_tested", untestable: "found", leftovers: "not_found" } as const;
+  const checks = { ...result().checks, stuck: "not_tested", all_clear: "not_tested", untestable: "found" } as const;
   assert.deepEqual(untestedLines(checks, { stuck: why, all_clear: why }), [`Asking for the same thing again and passing nonsense: ${why}.`]);
   assert.deepEqual(untestedLines(checks, { stuck: why }), [`Asking for the same thing again: ${why}.`, "Passing nonsense: not tried."]);
 });

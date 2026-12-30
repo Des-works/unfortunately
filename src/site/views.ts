@@ -118,7 +118,7 @@ function proven(reason: Reason, size: "phone" | "laptop", shots: string): string
     const [fact, ...rest] = receipt.lines.map((line) => line.label
       ? `<p class="typed${line.label === "Receipt" ? " seen" : ""}"><span>${esc(line.label)}</span> <code>${esc(line.text)}</code></p>`
       : `<p>${esc(line.text)}</p>`);
-    const shot = receipt.screenshot && i < 2 ? photo(receipt, size, `${shots}/${receipt.screenshot}`) : "";
+    const shot = receipt.screenshot && i < 2 ? photo(receipt, receipt.size ?? size, `${shots}/${receipt.screenshot}`) : "";
     return `<div class="receipt${i ? " extra" : ""}">${fact}
 ${shot}
 ${rest.join("\n")}
@@ -152,6 +152,7 @@ ${reason.wording ? `<p class="wording"><strong>Try:</strong> ${esc(reason.wordin
 
 const STAMPS = {
   declined: "Unfortunately",
+  minor: "Small regrets",
   arguing: "Still arguing",
   no_grounds: "No reason proven",
   not_assessed: "Not assessed",

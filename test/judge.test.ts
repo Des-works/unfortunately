@@ -121,7 +121,7 @@ test("one arguable reason is still being argued, two are Unfortunately", async (
   assert.match(one.letter, /STILL UNDER ARGUMENT/);
   assert.doesNotMatch(one.letter, /Unfortunately,/);
   assert.match(one.letter, /Reason 1 \(ARGUABLE, the clerk's opinion\): A name dropped without a reason/);
-  assert.match(one.letter, /On the page: "Built on iMessage"\n {2}To fix: Say what iMessage adds\./);
+  assert.match(one.letter, /On the page: "Built on iMessage"\n {2}To appeal: Say what iMessage adds\./);
   const two = await sit([
     reason({ wording: "Built on a thing that changes the facts" }),
     reason({ kind: "first_press", quote: "Start now", feeling: "I wonder what starts?", wording: "See a sample pitch" }),
@@ -153,7 +153,7 @@ test("broken JSON closes the opinion desk and the letter still arrives", async (
   for (const bad of ['{"reasons": [', "Sure! Here you go: {}", '{"verdict":"fine"}', "null"]) {
     const { verdict, letter } = await sit(bad);
     assert.equal(verdict.status, "closed", bad);
-    assert.match(letter, /The opinion desk is closed \(the model did not answer in the agreed form\)/);
+    assert.match(letter, /The opinion desk has closed for the day/);
     assert.match(letter, /could not prove one/);
   }
   assert.equal((await sit("```json\n" + JSON.stringify({ reasons: [reason()] }) + "\n```")).verdict.reasons.length, 1);
@@ -168,7 +168,7 @@ test("a slow model, a dead one and no model at all fall back to code only", asyn
   const dead = await judge(page(), ".", chatModel("http://127.0.0.1:1", "m"), { timeoutMs: 2000 });
   assert.equal(dead.why, "the model could not be reached");
   const none = await judge(page(), ".", null);
-  assert.match(await writeLetter(page(), { verdict: none }), /opinion desk is closed \(no model is set up\)/);
+  assert.match(await writeLetter(page(), { verdict: none }), /opinion desk has closed for the day/);
 });
 
 test("insults, accusations, people, praise, statements and made up numbers are dropped", async () => {

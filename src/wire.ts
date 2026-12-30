@@ -106,6 +106,7 @@ export function readResult(value: unknown, ours: Ours, images: Map<string, Buffe
       after_press: e.after_press === true,
       ...(typeof e.input === "string" && { input: text(e.input, 220, "input") }),
       ...(typeof e.asked === "string" && { asked: text(e.asked, 220, "question") }),
+      ...(e.size === "phone" && { size: "phone" as const }),
       ...(box && { box: { x: number(box.x, "box"), y: number(box.y, "box"), w: number(box.w, "box"), h: number(box.h, "box") } }),
     };
   });

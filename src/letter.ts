@@ -4,7 +4,7 @@ import type { Verdict } from "./judge.ts";
 import type { History } from "./memory.ts";
 import { clerkRemark } from "./remark.ts";
 import type { Outcome, Remarker } from "./remark.ts";
-import { CHECKS, clean } from "./types.ts";
+import { CHECKS, clean, MINOR } from "./types.ts";
 import type { Box, Check, Evidence, RunResult, Status } from "./types.ts";
 
 export const CLERK = "P. Nettlewick, Junior Clerk";
@@ -14,6 +14,12 @@ export const TITLES: Record<Check, string> = {
   leftovers: "Leftover template text",
   all_clear: "Passing nonsense",
   untestable: "No way in to try it",
+  blank_start: "Nothing on the first screen",
+  broken_link: "A link that leads nowhere",
+  phone_layout: "It does not fit a phone",
+  broken_picture: "A picture that did not load",
+  default_name: "Still wearing the template's name",
+  share_preview: "A bare link when shared",
 };
 
 const SETUP = "The Department has noted the following.";
@@ -43,6 +49,20 @@ function fact(e: Evidence): string {
       return "I typed nonsense where the page asks for something specific. It gave a passing verdict anyway.";
     case "untestable":
       return "The main thing sits behind a sign in, a payment or an app store, and I found no demo or guest way in.";
+    case "blank_start":
+      return "After ten seconds the first screen was still blank or only a spinner. I loaded it twice.";
+    case "broken_link":
+      if (e.rule === "repo") return "A code link on your first page opens a not found page. The repository is private or missing, I cannot tell which.";
+      if (e.rule === "no_answer") return "A link on your first page gets no answer. I tried it twice.";
+      return "A link on your first page opens an error page. I opened it twice.";
+    case "broken_picture":
+      return "A picture on your first page did not load.";
+    case "phone_layout":
+      return e.rule === "cut_off" ? "On a phone, words are cut off at the edge of the screen." : "On a phone the page is wider than the screen, so it scrolls sideways.";
+    case "default_name":
+      return e.rule === "icon" ? "The browser tab still carries the template's icon." : "The browser tab still carries the template's name.";
+    case "share_preview":
+      return "A shared link gets no preview title or picture of its own: the page sets neither.";
     case "leftovers":
       return {
         bracket: "Template text that was meant to be filled in is showing.",
@@ -53,12 +73,48 @@ function fact(e: Evidence): string {
   }
 }
 
-const FIXES: Record<Check, string> = {
-  stuck: "After a valid answer, show a result, or say exactly what is still missing.",
-  leftovers: "Replace the leftover with the real words or the real value, or remove that line.",
-  all_clear: "Before giving a verdict, check the input is the kind you ask for, and say so when it is not.",
-  untestable: "Add a demo or guest path that works without an account, and link it from the first screen.",
+/** The link's words and address, read back from a receipt this code wrote. */
+const linkIn = (seen: string) => {
+  const found = /^(.*?) goes to (\S+) which /.exec(seen);
+  return found ? { name: found[1] === "An unlabelled link" ? "the unlabelled link" : found[1]!, where: found[2]! } : null;
 };
+
+/** What to change, naming the thing seen. */
+function appeal(check: Check, proof: Evidence[]): string {
+  const first = proof[0]!;
+  const seen = clean(first.seen_text, 200);
+  switch (check) {
+    case "stuck":
+      return "After a valid answer, show a result, or say exactly what is still missing.";
+    case "all_clear":
+      return "Before giving a verdict, check the input is the kind you ask for, and say so when it is not.";
+    case "untestable":
+      return "Add a demo or guest path that works without an account, and link it from the first screen.";
+    case "leftovers":
+      return "Replace the leftover with the real words or the real value, or remove that line.";
+    case "blank_start":
+      return "Put your project's name and one sentence about it in the HTML itself, so they show before any script has run.";
+    case "broken_link": {
+      const link = linkIn(seen);
+      const more = proof.length > 1 ? " Do the same for each link above." : "";
+      if (!link) return `Fix or remove the link.${more}`;
+      if (first.rule === "repo") return `Make the repository public, or point ${link.name} at one a stranger can open: ${link.where}${more ? `.${more}` : ""}`;
+      return `Point ${link.name} at a page that answers, or remove it. It now goes to ${link.where}${more ? `.${more}` : ""}`;
+    }
+    case "broken_picture":
+      return `Upload the missing file or correct its address: ${seen.split(" ")[0]}`;
+    case "phone_layout":
+      return first.rule === "cut_off"
+        ? "Let that text wrap or shrink so it fits a 390 px screen."
+        : "Make everything fit a 390 px screen: wrap or shrink what sticks out, starting with the thing named above.";
+    case "default_name":
+      return proof.some((e) => e.rule === "icon")
+        ? proof.length > 1 ? "Put your project's name in <title> and your own icon in the icon link, both in index.html." : "Replace /vite.svg in the icon link of index.html with your own icon."
+        : `Set <title> to your project's name. It says "${seen}" now.`;
+    case "share_preview":
+      return 'Add <meta property="og:title"> and <meta property="og:image"> to the page\'s <head>.';
+  }
+}
 
 function opening(r: RunResult, outcome: Outcome): string[] {
   const detail = clean(r.detail);
@@ -86,6 +142,7 @@ function opening(r: RunResult, outcome: Outcome): string[] {
     lines.push({
       declined: "Unfortunately, the Department cannot let this one through as it stands.",
       arguing: "Regrettably, we are still arguing about this one.",
+      minor: "Only small matters this time. The Department would not turn you away for them.",
       no_grounds: "I looked for a reason and could not prove one.",
       not_assessed: "I could not finish looking, so I have no verdict.",
     }[outcome]);
@@ -103,6 +160,7 @@ export interface Receipt {
   action: string;
   screenshot: string;
   box?: Box;
+  size?: "phone";
 }
 
 export interface Reason {
@@ -165,7 +223,7 @@ export interface Letter {
 /** Everything a letter says, before it is laid out as text or as a page. */
 export async function composeLetter(
   r: RunResult,
-  options: { history?: History; remarker?: Remarker; verdict?: Verdict } = {},
+  options: { history?: History; remarker?: Remarker; verdict?: Verdict; codeOnly?: boolean } = {},
 ): Promise<Letter> {
   // Proven first: only evidence makes a proven reason, and three is the most anyone gets.
   const proven = CHECKS.map((check) => ({ check, proof: r.evidence.filter((e) => e.check === check) }))
@@ -174,8 +232,10 @@ export async function composeLetter(
   const arguable = (options.verdict?.reasons ?? []).slice(0, MAX_REASONS - shown.length);
   const opened = !["refused", "dead_link", "bot_block", "never_loaded", "cookie_wall", "crashed", "github", "closed"].includes(r.kind) &&
     CHECKS.some((c) => r.checks[c] !== "not_tested");
-  const outcome: Outcome = shown.length || arguable.length > 1 ? "declined"
+  const major = shown.some((x) => !MINOR.has(x.check));
+  const outcome: Outcome = major || arguable.length > 1 ? "declined"
     : arguable.length ? "arguing"
+    : shown.length ? "minor"
     : opened ? "no_grounds" : "not_assessed";
 
   const name = r.page && projectName(r.page.title, r.url);
@@ -184,11 +244,14 @@ export async function composeLetter(
     outcome,
     stamp: {
       declined: "DECLINED, WITH REGRET",
+      minor: "NOTED, WITH MILD REGRET",
       arguing: "STILL UNDER ARGUMENT",
       no_grounds: "NO GROUNDS PROVEN",
       not_assessed: "NOT ASSESSED",
     }[outcome],
-    opening: opening(r, outcome),
+    opening: r.kind === "never_loaded" && major
+      ? ["Unfortunately, I waited for this page and the first screen stayed empty."]
+      : opening(r, outcome),
     reasons: [],
     untested: [],
     remark: await clerkRemark(outcome, r.run_id, options.remarker),
@@ -206,9 +269,9 @@ export async function composeLetter(
         if (e.input) lines.push({ label: "I typed", text: clean(e.input) });
         if (e.asked) lines.push({ label: "The page had asked", text: clean(e.asked) });
         lines.push({ label: "Receipt", text: clean(e.seen_text, 280) });
-        return { lines, step: e.step, action: clean(e.action), screenshot: e.screenshot, box: e.box };
+        return { lines, step: e.step, action: clean(e.action), screenshot: e.screenshot, box: e.box, size: e.size };
       }),
-      fix: FIXES[check],
+      fix: appeal(check, proof),
     });
   }
   if (proven.length > shown.length) {
@@ -227,8 +290,10 @@ export async function composeLetter(
       wording: a.wording,
     });
   }
-  if (options.verdict?.status === "closed") {
-    letter.closed = `The opinion desk is closed (${options.verdict.why}). This letter holds only what code could prove.`;
+  if (options.codeOnly) {
+    letter.closed = "The Department's letters about itself are written from code checks alone.";
+  } else if (options.verdict?.status === "closed") {
+    letter.closed = "The opinion desk has closed for the day. This letter stands on what code could prove.";
   }
 
   if (!["refused", "crashed", "closed"].includes(r.kind)) {
@@ -285,13 +350,13 @@ export function letterText(r: RunResult, letter: Letter): string {
         for (const line of receipt.lines) out.push(line.label ? `  ${line.label}: "${line.text}"` : `  ${line.text}`);
         out.push(`  Step ${receipt.step}: ${receipt.action}${receipt.screenshot ? `  (screenshot ${receipt.screenshot})` : "  (no screenshot)"}`);
       }
-      out.push(`  To fix: ${reason.fix}`);
+      out.push(`  To appeal: ${reason.fix}`);
     } else {
       alsoBefore();
       out.push("", `Reason ${reason.n} (ARGUABLE, the clerk's opinion): ${reason.title}`, `  ${reason.body[0]}`);
       if (reason.quote) out.push(`  On the page: "${reason.quote}"`);
       else if (reason.step) out.push(`  Step ${reason.step.n}: ${reason.step.action}`);
-      out.push(`  To fix: ${reason.fix}`);
+      out.push(`  To appeal: ${reason.fix}`);
       if (reason.wording) out.push(`  Try: "${reason.wording}"`);
     }
   }

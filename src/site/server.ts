@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { checkUrl } from "../address.ts";
 import { linkKey } from "../memory.ts";
-import { modelFromEnv, spareOnly } from "../model.ts";
+import { modelFromEnv } from "../model.ts";
 import type { Model } from "../model.ts";
 import { remoteFromEnv } from "../remote.ts";
 import type { Remote } from "../remote.ts";
@@ -202,7 +202,7 @@ export function createSite(options: SiteOptions) {
     const job = jobs.find("self review") ?? jobs.start("self review", own, async (id, say) => {
       const filed = await review({
         url: own, ownEntry: own, mode: "look", origin: "schedule", runId: id, runner: options.remote?.run,
-        dataDir, model: spareOnly(options.model ?? null), judgeTimeoutMs: options.judgeTimeoutMs, limits: options.limits, test: options.test,
+        dataDir, model: null, judgeTimeoutMs: options.judgeTimeoutMs, limits: options.limits, test: options.test,
         onStep: (s) => say(`${s.action.charAt(0).toUpperCase()}${s.action.slice(1)}.`),
         onDesk: () => say("Took what I saw to the opinion desk."),
       });

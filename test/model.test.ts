@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, test } from "node:test";
-import { chatModel, DaySpent, spareOnly } from "../src/model.ts";
+import { chatModel, DaySpent } from "../src/model.ts";
 
 type Seen = { url: string; body: Record<string, any> };
 /** Status to answer with for each model; "hang" never answers. */
@@ -53,7 +53,7 @@ test("a v1beta base is spoken to as generateContent, with the JPEG and nothing e
 test("429, 5xx and a timeout each move on to the next model", async () => {
   for (const bad of [429, 500, 503, "hang"] as const) {
     reset({ a: bad });
-    const out = await chatModel(base, "a, b").ask({ ...ask, timeoutMs: 1000 });
+    const out = await chatModel(base, "a, b, z").ask({ ...ask, timeoutMs: 1000 });
     assert.equal(out.text, `{"by":"b"}`, String(bad));
     assert.equal(seen.length, 2);
   }
@@ -68,7 +68,7 @@ test("a refused request is not repeated on another model", async () => {
 test("when all fail the last failure is told, inside the one time limit", async () => {
   reset({ a: "hang", b: "hang" });
   const started = Date.now();
-  await assert.rejects(chatModel(base, "a,b").ask({ ...ask, timeoutMs: 500 }), { name: "TimeoutError" });
+  await assert.rejects(chatModel(base, "a,b,z").ask({ ...ask, timeoutMs: 500 }), { name: "TimeoutError" });
   assert.equal(seen.length, 2);
   assert.ok(Date.now() - started < 900);
 });
@@ -76,7 +76,7 @@ test("when all fail the last failure is told, inside the one time limit", async 
 test("a model at its daily count is passed over, and the count starts again at Pacific midnight", async () => {
   reset();
   let now = new Date("2026-12-30T07:00:00Z"); // still the 29th in California
-  const model = chatModel(base, "a,b", { dailyLimit: 1, now: () => now });
+  const model = chatModel(base, "a,b,z", { dailyLimit: 1, now: () => now });
   assert.equal((await model.ask(ask)).text, `{"by":"a"}`);
   assert.equal((await model.ask(ask)).text, `{"by":"b"}`);
   await assert.rejects(model.ask(ask), DaySpent);
@@ -87,15 +87,15 @@ test("a model at its daily count is passed over, and the count starts again at P
 
 test("the last model is left time when those ahead of it hang", async () => {
   reset({ a: "hang", b: "hang" });
-  const out = await chatModel(base, "a,b,c").ask({ ...ask, timeoutMs: 1000 });
+  const out = await chatModel(base, "a,b,c,z").ask({ ...ask, timeoutMs: 1000 });
   assert.equal(out.text, `{"by":"c"}`);
   assert.deepEqual(seen.map((s) => /models\/([^:]+):/.exec(s.url)![1]), ["a", "c"]);
 });
 
-test("our own letters and the second look use only the last model", async () => {
+test("the last model takes the second look only and writes nothing", async () => {
   reset();
-  assert.equal((await spareOnly(chatModel(base, "a,b,c"))!.ask(ask)).text, `{"by":"c"}`);
   assert.equal((await chatModel(base, "a,b,c").ask({ ...ask, spare: true })).text, `{"by":"c"}`);
+  reset({ a: 429, b: 503 });
+  await assert.rejects(chatModel(base, "a,b,c").ask(ask));
   assert.equal(seen.length, 2);
-  assert.equal(spareOnly(null), null);
 });

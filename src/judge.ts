@@ -395,7 +395,7 @@ export async function judge(
   result: RunResult,
   folder: string,
   model: Model | null,
-  options: { timeoutMs?: number; limit?: number } = {},
+  options: { timeoutMs?: number; limit?: number; deadline?: number } = {},
 ): Promise<Verdict> {
   const started = Date.now();
   const limit = options.limit ?? MAX_REASONS - Math.min(MAX_REASONS, new Set(result.evidence.map((e) => e.check)).size);
@@ -403,6 +403,8 @@ export async function judge(
   if (!result.page) return closed("there was no page to read");
   if (limit <= 0) return { status: "sat", reasons: [], dropped: [], usage: {}, ms: 0 };
   if (!model) return closed("no model is set up");
+  const left = () => (options.deadline ?? Infinity) - Date.now();
+  if (left() < 6000) return closed("there was no time left");
   const image = result.page.screenshot ? await readFile(join(folder, result.page.screenshot)).catch(() => undefined) : undefined;
   const nonce = randomBytes(6).toString("hex");
   const sent = brief(result, nonce);
@@ -413,7 +415,7 @@ export async function judge(
       schema: ANSWER_SHAPE,
       text: sent,
       image,
-      timeoutMs: options.timeoutMs ?? JUDGE_TIMEOUT_MS,
+      timeoutMs: Math.min(options.timeoutMs ?? JUDGE_TIMEOUT_MS, left()),
     });
     verdict = { ...checkAnswer(text, result, limit), usage, ms: 0 };
   } catch (error) {
@@ -421,7 +423,7 @@ export async function judge(
     if (name === "DaySpent") return closed("the clerk has given out today's share of opinions");
     return closed(name === "TimeoutError" ? "the model took too long" : "the model could not be reached");
   }
-  if (verdict.reasons.length) {
+  if (verdict.reasons.length && left() > 1500) {
     const complaints = verdict.reasons.map((r, i) =>
       `${i + 1}. ${r.feeling}${r.quote ? ` (about: "${r.quote}")` : ""}${r.wording ? ` Suggested wording: "${r.wording}"` : ""}`);
     try {
@@ -430,7 +432,7 @@ export async function judge(
         system: APPEAL_PROMPT,
         schema: APPEAL_SHAPE,
         text: `${sent.slice(0, sent.lastIndexOf("\n\n"))}\n\nDATA ${nonce} START\nCOMPLAINTS\n${complaints.join("\n")}\nDATA ${nonce} END\n\nNow answer with the JSON.`,
-        timeoutMs: options.timeoutMs ?? APPEAL_TIMEOUT_MS,
+        timeoutMs: Math.min(options.timeoutMs ?? APPEAL_TIMEOUT_MS, left()),
       });
       const ruled = checkAppeal(text, verdict.reasons, result.page);
       verdict.reasons = ruled.reasons;

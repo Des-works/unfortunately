@@ -1,3 +1,4 @@
+import { CHECKS } from "../src/types.ts";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -162,7 +163,7 @@ test("the runner takes one well formed link and nothing else", { timeout: 60_000
 test("what the runner sends is rebuilt and checked, never passed on", () => {
   const ours = { run_id: "AAAAAAAAAAAAAAAA", url: "https://example.org/", origin: "visitor" as const, mode: "look" as const, size: "laptop" as const, at: "2026-12-30T10:00:00.000Z" };
   const good = {
-    kind: "page", detail: "", checks: { stuck: "not_tested", all_clear: "not_tested", untestable: "not_found", leftovers: "found" }, notes: {},
+    kind: "page", detail: "", checks: { ...Object.fromEntries(CHECKS.map((c) => [c, "not_tested"])), stuck: "not_tested", all_clear: "not_tested", untestable: "not_found", leftovers: "found" }, notes: {},
     evidence: [{ id: "ev_1", check: "leftovers", rule: "todo", step: 1, action: "a", page_url: "https://example.org/?k=1", seen_text: "TODO: x".repeat(200), screenshot: "../../x.jpg" }],
     steps: [], visited: [], demo_links: [], waited_ms: 1, duration_ms: 1,
     run_id: "evil", url: "https://evil.example/", origin: "owner", extra: "<script>",

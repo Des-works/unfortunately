@@ -13,6 +13,8 @@ import type { Size } from "./browser.ts";
 import type { Kind, Mode, Origin } from "./types.ts";
 
 export const DISK_CAP = 200 * 1024 * 1024;
+/** The whole letter, looking and judging, is meant to be done inside a minute. */
+export const LETTER_MS = 57_000;
 export const ID = /^[A-Za-z0-9_-]{16}$/;
 
 export interface Filed {
@@ -71,6 +73,7 @@ export interface Review extends Omit<RunOptions, "outDir"> {
 
 /** Looks, remembers, asks the opinion desk, writes the letter and files it. */
 export async function review(options: Review): Promise<Filed> {
+  const began = Date.now();
   const letters = join(options.dataDir, "letters");
   await prune(letters);
   const own = forCabinet(options.url, options.origin ?? "visitor", options.ownEntry);
@@ -94,8 +97,11 @@ export async function review(options: Review): Promise<Filed> {
   const mishap = result.kind === "closed" || result.kind === "crashed";
   const folder = join(mishap ? letters : outDir, result.run_id);
   await mkdir(folder, { recursive: true });
-  if (result.page && options.model) options.onDesk?.();
-  const verdict = result.page ? await judge(result, folder, options.model, { timeoutMs: options.judgeTimeoutMs }) : undefined;
+  // Our own letters are code checks only: they spend no model calls.
+  if (result.page && options.model && !own) options.onDesk?.();
+  const verdict = result.page && !own
+    ? await judge(result, folder, options.model, { timeoutMs: options.judgeTimeoutMs, deadline: began + LETTER_MS })
+    : undefined;
   const filed: Filed = {
     id: result.run_id,
     at: result.at,
@@ -108,7 +114,7 @@ export async function review(options: Review): Promise<Filed> {
     looked: lookedAt(result),
     demo_links: result.demo_links,
     duration_ms: result.duration_ms,
-    letter: await composeLetter(result, { history, verdict }),
+    letter: await composeLetter(result, { history, verdict, codeOnly: own && Boolean(result.page) }),
   };
   await writeFile(join(folder, "letter.json"), JSON.stringify(filed, null, 2));
   return filed;
