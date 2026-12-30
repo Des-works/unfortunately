@@ -8,4 +8,4 @@ check_node='node -e "const [a,b]=process.versions.node.split(\".\").map(Number);
 for sprite in "$CONTROL" "$RUNNER"; do
   on "$sprite" "$check_node && cd $APP && npm ci --omit=dev"
 done
-on "$RUNNER" "cd $APP && sudo apt-get update && sudo apt-get install -y nftables curl && npx playwright install --with-deps --only-shell chromium"
+on "$RUNNER" "cd $APP && sudo apt-get update && sudo apt-get install -y nftables curl util-linux-extra && npx playwright install --with-deps --only-shell chromium"
