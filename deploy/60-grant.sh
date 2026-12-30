@@ -17,5 +17,6 @@ to Sprites with the label controller. Keys go into the connector, never here.
      runner only, with read and restore (docs: sprites-2/scoped-tokens). Allow
      only POST /v1/sprites/$RUNNER/restore in its policy.
 Then run 70-configure.sh with RESET_GATEWAY set to the custom connector's
-gateway_base_url (sprite-env connectors list, on the control).
+gateway_base_url:
+  fly sprites connectors list -o $ORG -s $CONTROL --json
 TEXT

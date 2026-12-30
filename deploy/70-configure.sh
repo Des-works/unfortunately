@@ -23,7 +23,7 @@ trap 'rm -f "$settings"' EXIT
   fi
 } > "$settings"
 
-fly sprites file push -o "$ORG" -s "$CONTROL" -p "$settings" /tmp/uf/control.env
+fly sprites file push -o "$ORG" -s "$CONTROL" -p "$(local_path "$settings")" /tmp/uf/control.env
 on "$CONTROL" "cp /tmp/uf/control.env /home/sprite/control.env"
 fly sprites services register -o "$ORG" "$CONTROL" http --port 8080 --protocol http --restart always -- bash $APP/deploy/sprite/control-service.sh
 fly sprites services restart -o "$ORG" "$CONTROL" http

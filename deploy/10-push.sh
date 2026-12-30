@@ -12,6 +12,6 @@ git -C "$REPO" archive --format=tar.gz -o "$bundle/app.tar.gz" HEAD src public d
 git -C "$REPO" rev-parse --short HEAD > "$bundle/rev"
 
 for sprite in "$CONTROL" "$RUNNER"; do
-  fly sprites file push -o "$ORG" -s "$sprite" -p "$bundle/app.tar.gz" "$bundle/rev" /tmp/uf/
+  fly sprites file push -o "$ORG" -s "$sprite" -p "$(local_path "$bundle/app.tar.gz")" "$(local_path "$bundle/rev")" /tmp/uf/
   on "$sprite" "sudo mkdir -p $APP && sudo chown -R sprite: $APP && rm -rf $APP/src $APP/public $APP/deploy && tar -xzf /tmp/uf/app.tar.gz -C $APP && cp /tmp/uf/rev $APP/rev"
 done

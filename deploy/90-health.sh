@@ -12,7 +12,7 @@ check "runner can reach the internet outside the group" on "$RUNNER" "curl -sS -
 check "the group cannot (IPv4)" on "$RUNNER" "! sg ufnet -c 'curl -sS --max-time 8 -o /dev/null https://1.1.1.1/'"
 check "the group cannot (IPv6)" on "$RUNNER" "! sg ufnet -c 'curl -sS --max-time 8 -6 -o /dev/null https://[2606:4700:4700::1111]/'"
 check "the browser with no proxy is blocked" on "$RUNNER" "cd $APP && node -e \"require('playwright').chromium.launch({executablePath:'/usr/local/bin/uf-chromium'}).then(async b=>{const p=await b.newPage();const open=await p.goto('http://1.1.1.1/',{timeout:8000}).then(()=>1,()=>0);await b.close();process.exit(open)})\""
-check "grant ctl-run exists" bash -c "fly sprites grants get -o '$ORG' ctl-run --service run"
+check "grant ctl-run exists" fly sprites grants get -o "$ORG" ctl-run --service run
 check "self review automation exists" fly sprites automations get -o "$ORG" "$CONTROL" self-review
 
 # The checks above touched the runner: put it back.

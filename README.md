@@ -25,7 +25,7 @@ If nothing holds up, the letter says so. What it could not test is listed as not
 
 ## Why this needs a Sprite
 
-The deploy scripts are written from the docs and **have not been run on a Sprite yet**.
+The deploy scripts are checked against the command line help and **have not been run on a Sprite yet**.
 
 | The need | What the code does |
 |---|---|
@@ -48,7 +48,7 @@ npm start
 
 Then open http://127.0.0.1:8080. For opinions, set `MODEL_BASE_URL` and `MODEL_NAME` to an OpenAI compatible service; without them letters hold only what code proved.
 
-`npm test` runs the tests. For two Sprites, start at `deploy/all.sh`, make the two connectors it describes, then run `70-configure.sh`, `80-automation.sh` and `90-health.sh`.
+`npm test` runs the tests. For two Sprites, log in with `flyctl auth login`, then from a Bash shell (Git Bash on Windows) run `ORG=your-org bash deploy/all.sh`, make the two connectors it describes, then run `70-configure.sh`, `80-automation.sh` and `90-health.sh`.
 
 ## What I learned
 
