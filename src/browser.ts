@@ -11,6 +11,8 @@ const VIEWPORTS = {
 
 export async function launch(proxyUrl: string): Promise<Browser> {
   return chromium.launch({
+    // A wrapper here can put the browser under its own outbound rule.
+    executablePath: process.env.UF_CHROMIUM || undefined,
     proxy: { server: proxyUrl, bypass: "<-loopback>" },
     args: [
       // Loopback goes to the proxy too.

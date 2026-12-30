@@ -79,11 +79,6 @@ export function openMemory(file: string) {
       }
       return null;
     },
-    bySite(site: string, origin: Origin): RunResult[] {
-      return db.prepare("SELECT result FROM runs WHERE site = ? AND origin = ? ORDER BY at DESC, rowid DESC")
-        .all(site, origin)
-        .map((row) => JSON.parse(String(row.result)) as RunResult);
-    },
     close: () => db.close(),
   };
 }

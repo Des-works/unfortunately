@@ -76,30 +76,34 @@ const added = (from: Snapshot, to: Snapshot) => {
 
 export type Verdict = { status: "found" | "not_found" | "not_tested"; why?: string; seen?: string };
 
+/** Lines the page shows more copies of than before: the only proof it asked again. */
+const renewed = (from: Snapshot, to: Snapshot) => {
+  const copies = (lines: string[], line: string) => lines.filter((l) => l === line).length;
+  return to.lines.filter((l) => copies(to.lines, l) > copies(from.lines, l));
+};
+
 /**
- * Stuck: the same required prompt comes back twice after valid input, with no new
- * result, progress or validation message.
+ * Stuck: the page is seen to ask the same thing again after each of two valid
+ * inputs, with no new result, progress or validation message.
  */
 export function judgeStuck(field: Field, first: Round, second: Round): Verdict {
   let asked = "";
-  for (const [index, round] of [first, second].entries()) {
+  for (const round of [first, second]) {
     if (!round.settled || round.after.busy) return { status: "not_tested", why: "it was still working when I stopped waiting" };
     if (round.dialog) return { status: "not_tested", why: "a pop-up message answered, and I do not judge those" };
     const fresh = added(round.before, round.after);
     if (fresh.some((l) => COMPLAINT.test(l))) return { status: "not_tested", why: "it replied with a message about the input" };
-    const askLine = fresh.find((l) => ASK_AGAIN.test(l));
     if (fresh.some((l) => !ASK_AGAIN.test(l))) return { status: "not_found" };
     if (round.after.media !== round.before.media) return { status: "not_tested", why: "the page changed in a way I cannot read" };
     const again = fieldAgain(round.after, field);
     if (!again || !round.samePath) return { status: "not_found" };
     if (again.value !== "") return { status: "not_tested", why: "my text stayed in the box, so I cannot tell what happened" };
-    if (index === 1 && fresh.length) return { status: "not_tested", why: "the second try showed something new" };
-    const gone = added(round.after, round.before);
-    if (gone.length && !askLine) return { status: "not_tested", why: "text disappeared, so something may have happened" };
-    asked = askLine ?? asked;
+    const prompts = renewed(round.before, round.after).filter((l) => ASK_AGAIN.test(l));
+    if (!prompts.length) return { status: "not_tested", why: "I did not see it ask again" };
+    if (asked && !prompts.includes(asked)) return { status: "not_tested", why: "the second try showed something new" };
+    asked ||= prompts[0]!;
   }
-  if (!field.required && !asked) return { status: "not_tested", why: "the box clears, but nothing says it was required" };
-  return { status: "found", seen: asked || field.label };
+  return { status: "found", seen: asked };
 }
 
 const RULE =

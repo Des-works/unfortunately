@@ -11,6 +11,8 @@ import type { TestHooks } from "./test-allowance.ts";
 export interface ProxyOptions {
   maxBytes?: number;
   maxRequests?: number;
+  /** Fixed port to listen on; any free one if left out. */
+  port?: number;
   test?: TestHooks;
 }
 
@@ -46,18 +48,21 @@ export async function startProxy(options: ProxyOptions = {}): Promise<CheckingPr
     return socket;
   };
 
+  /** Either limit ends the run: nothing already open keeps flowing. */
+  const cutOff = () => {
+    stats.capped = true;
+    for (const s of sockets) s.destroy();
+  };
+
   const count = (bytes: number) => {
     stats.bytes += bytes;
-    if (stats.bytes > maxBytes && !stats.capped) {
-      stats.capped = true;
-      for (const s of sockets) s.destroy();
-    }
+    if (stats.bytes > maxBytes && !stats.capped) cutOff();
   };
 
   async function open(host: string, port: number): Promise<Socket> {
     stats.requests += 1;
-    if (stats.capped || stats.requests > maxRequests) {
-      stats.capped = true;
+    if (!stats.capped && stats.requests > maxRequests) cutOff();
+    if (stats.capped) {
       throw new Refused("the run reached its download limit");
     }
     if (port !== 80 && port !== 443) throw new Refused("only ports 80 and 443 are opened");
@@ -164,7 +169,10 @@ export async function startProxy(options: ProxyOptions = {}): Promise<CheckingPr
     );
   });
 
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  await new Promise<void>((done, fail) => {
+    server.once("error", fail);
+    server.listen(options.port ?? 0, "127.0.0.1", done);
+  });
   const { port } = server.address() as AddressInfo;
 
   return {

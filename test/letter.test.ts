@@ -80,7 +80,6 @@ test("memory keeps runs by link and by who asked, and survives a failed visit", 
   assert.equal(memory.previous(link, "owner")?.checks.leftovers, "found");
   assert.equal(memory.previous(link, "visitor"), null);
   assert.equal(memory.previous("https://example.com/a?id=2", "owner"), null);
-  assert.equal(memory.bySite("https://example.com", "owner").length, 2);
   assert.equal(linkKey("https://example.com/#x"), linkKey("https://example.com/"));
   memory.close();
 });
@@ -125,7 +124,9 @@ const round = (before: Snapshot, after: Snapshot, more: Partial<Round> = {}): Ro
 test("stuck: any doubt is not tested", () => {
   const a = snap(["About you"]);
   const asked = snap(["About you", "Tell me more about you"]);
-  assert.equal(judgeStuck(field, round(a, asked), round(asked, asked)).status, "found");
+  const twice = snap(["About you", "Tell me more about you", "Tell me more about you"]);
+  assert.equal(judgeStuck(field, round(a, asked), round(asked, twice)).status, "found");
+  assert.equal(judgeStuck(field, round(a, asked), round(asked, asked)).status, "not_tested");
   assert.equal(judgeStuck(field, round(a, a, { settled: false }), round(a, a)).status, "not_tested");
   assert.equal(judgeStuck(field, round(a, snap(["About you", "Please enter at least 50 words"])), round(a, a)).status, "not_tested");
   assert.equal(judgeStuck(field, round(a, snap(["About you", "Here is your result"])), round(a, a)).status, "not_found");

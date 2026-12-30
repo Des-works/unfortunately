@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><title>Pitch desk</title>
+<h1>Test your pitch before the judges do</h1>
+<p>A short interview for people who are about to present a project.</p>
+<form id="a"><label for="mail">Work email</label><input id="mail" type="email">
+<button type="submit">Check</button></form>
+<form id="b"><label for="about">Your idea</label><textarea id="about" required></textarea>
+<button type="submit">Check</button></form>
+<div id="out"></div>
+<script>a.addEventListener("submit", e => { e.preventDefault(); fetch("/pressed-wrong"); });
+b.addEventListener("submit", e => { e.preventDefault(); out.textContent = "Here is your feedback: name the person first."; });</script></html>

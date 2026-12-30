@@ -187,6 +187,8 @@ export async function readPage(page: Page): Promise<Snapshot> {
         if (f.getRootNode() === el.getRootNode() && f.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) afterField = f.getAttribute("data-uf") ?? afterField;
       }
       const form = (el as HTMLButtonElement).form ?? el.closest("form");
+      // Where a press would really send: the button's own formaction wins over the form's.
+      const sends = el.getAttribute("formaction") ?? form?.getAttribute("action") ?? "";
       return {
         id: mark(el),
         text: clip((el as HTMLInputElement).value && el.tagName === "INPUT"
@@ -195,7 +197,7 @@ export async function readPage(page: Page): Promise<Snapshot> {
         visible: visible(el),
         formId: formIdOf(el),
         afterField,
-        formTarget: form ? (form as HTMLFormElement).action : "",
+        formTarget: form ? new URL(sends, el.ownerDocument.baseURI).href : "",
       };
     });
 

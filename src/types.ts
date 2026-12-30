@@ -74,6 +74,11 @@ export interface RunResult {
   page?: PageText;
 }
 
+/** Cuts the query and fragment off anything in the text that looks like an address. */
+export function scrub(text: string): string {
+  return text.replace(/([^\s"'<>?#]*\/[^\s"'<>?#]*)[?#][^\s"'<>]+/g, "$1");
+}
+
 /** The address as shown and stored: no query string, no fragment. */
 export function shownUrl(url: string): string {
   try {

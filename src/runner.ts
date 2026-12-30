@@ -16,7 +16,7 @@ import type { Link, Snapshot } from "./page-read.ts";
 import { startProxy } from "./proxy.ts";
 import type { CheckingProxy } from "./proxy.ts";
 import type { TestHooks } from "./test-allowance.ts";
-import { CHECKS, clean, shownUrl } from "./types.ts";
+import { CHECKS, clean, scrub, shownUrl } from "./types.ts";
 import type { Check, Kind, Mode, Origin, PageText, RunResult, Step } from "./types.ts";
 
 export const LIMITS = {
@@ -58,8 +58,29 @@ class Stop extends Error {
 }
 
 const BOT_BLOCK = /just a moment|verify (that )?you are (a )?human|checking your browser|captcha|unusual traffic|access denied|are you a robot/i;
-const REJECT = /reject|decline|deny|refuse|essential|necessary|without accepting/i;
+/** Whole labels only: "Allow necessary and optional cookies" is not a refusal. */
+const REJECT = /^(?:(?:reject|decline|deny|refuse)(?: all)?(?: (?:non-essential|optional))?(?: cookies)?|(?:(?:accept|allow|use) )?(?:only (?:essential|necessary)(?: cookies)?|(?:essential|necessary)(?: cookies)? only)|continue without accepting)$/i;
 const NO_FOLLOW = /log ?out|sign ?out|log ?in|sign ?in|sign ?up|register|delete|remove|unsubscribe|buy|checkout|cart|pay|subscribe|download|\.(pdf|zip|exe|dmg|apk|png|jpe?g|gif|webp|svg|ico|mp4|mp3|txt|md|json|xml|csv|ya?ml)$/i;
+
+export const isRefusal = (label: string) => REJECT.test(label.trim().replace(/[.!]+$/, ""));
+
+/** A navigation can be announced before its frame exists, and then asking for the frame throws. */
+export function isMainNavigation(request: { isNavigationRequest(): boolean; frame(): unknown }, main: unknown): boolean {
+  try {
+    return request.isNavigationRequest() && request.frame() === main;
+  } catch {
+    return false;
+  }
+}
+
+/** What went wrong, in our words. An error's own words can hold addresses and typed values. */
+export function errorKind(error: unknown): string {
+  const { name, message } = error as Error;
+  if (name === "TimeoutError" || /timeout .*exceeded|timed out/i.test(message)) return "timed out";
+  if (/net::|ERR_/.test(message)) return "network error";
+  if (/detached|not attached|closed|destroyed|navigat/i.test(message)) return "the page changed or closed";
+  return "unexpected error";
+}
 
 export function isGithubRepo(url: URL): boolean {
   return url.hostname === "github.com" && url.pathname.split("/").filter(Boolean).length === 2;
@@ -117,6 +138,19 @@ async function locate(page: Page, id: string) {
   return page.locator(selector);
 }
 
+/** Runs in the page: tags every box that holds a value, so screenshots can cover it. */
+function markFilled(): void {
+  const walk = (root: Document | ShadowRoot) => {
+    for (const el of root.querySelectorAll("*")) {
+      if (el.shadowRoot) walk(el.shadowRoot);
+      const box = el.matches("textarea,select,input:not([type=button],[type=submit],[type=reset],[type=image],[type=checkbox],[type=radio],[type=range])");
+      const filled = box ? (el as HTMLInputElement).value !== "" : el.matches("[contenteditable]:not([contenteditable=false])") && el.textContent !== "";
+      el.toggleAttribute("data-uf-filled", filled);
+    }
+  };
+  walk(document);
+}
+
 /** The words for the opinion desk, from every reading of the first page. */
 function pageText(reads: Snapshot[], screenshot: string): PageText {
   const first = reads[0]!;
@@ -135,10 +169,10 @@ function pageText(reads: Snapshot[], screenshot: string): PageText {
     ...after.links.filter((l) => l.visible).map((l) => ({ type: "link" as const, text: l.text })),
   ].filter((c) => c.text);
   return {
-    lines,
-    headings: both(after.headings, first.headings),
-    firstScreen: first.firstScreen,
-    controls,
+    lines: lines.map(scrub),
+    headings: both(after.headings, first.headings).map(scrub),
+    firstScreen: first.firstScreen.map(scrub),
+    controls: controls.map((c) => ({ ...c, text: scrub(c.text) })),
     screenshot,
   };
 }
@@ -184,7 +218,7 @@ export async function run(options: RunOptions): Promise<RunResult> {
   const dir = join(options.outDir, result.run_id);
 
   const step = (action: string) => {
-    const s = { n: result.steps.length + 1, action: clean(action), at: new Date().toISOString() };
+    const s = { n: result.steps.length + 1, action: clean(scrub(action)), at: new Date().toISOString() };
     result.steps.push(s);
     options.onStep?.(s);
     return s;
@@ -204,7 +238,11 @@ export async function run(options: RunOptions): Promise<RunResult> {
     try {
       // A receipt is worth waiting for on a slow-drawing page; the first look is not.
       const timeout = name === "first" ? 10_000 : 25_000;
-      const image = await page.screenshot({ type: "jpeg", quality: 70, timeout });
+      // Whatever sits in a filled box is not ours to keep.
+      const masked = page.frames();
+      for (const frame of masked) await frame.evaluate(markFilled);
+      const mask = masked.map((frame) => frame.locator("[data-uf-filled]"));
+      const image = await page.screenshot({ type: "jpeg", quality: 70, timeout, mask, maskColor: "#555555" });
       await mkdir(dir, { recursive: true });
       await writeFile(join(dir, `${name}.jpg`), image);
       return { file: `${name}.jpg`, sha256: createHash("sha256").update(image).digest("hex") };
@@ -224,8 +262,9 @@ export async function run(options: RunOptions): Promise<RunResult> {
     delete result.notes[check];
     result.evidence.push({
       id, check, rule, step: at.n, action: at.action, page_url: shownUrl(page.url()),
-      seen_text: seen.slice(0, 300), screenshot: shot.file, sha256: shot.sha256,
+      seen_text: scrub(seen).slice(0, 300), screenshot: shot.file, sha256: shot.sha256,
       at: new Date().toISOString(), after_press: afterPress, ...extra,
+      ...(extra.asked && { asked: scrub(extra.asked) }),
     });
   }
 
@@ -242,7 +281,7 @@ export async function run(options: RunOptions): Promise<RunResult> {
     } catch (error) {
       throw new Stop("refused", (error as Error).message);
     }
-    proxy = await startProxy({ maxBytes: limits.bytes, test: options.test });
+    proxy = await startProxy({ maxBytes: limits.bytes, port: Number(process.env.UF_PROXY_PORT) || 0, test: options.test });
     const browser = await launch(proxy.url);
     close = () => browser.close();
     // The deadline answers by itself: a browser busy drawing can be slow to close or reply.
@@ -263,7 +302,7 @@ export async function run(options: RunOptions): Promise<RunResult> {
       result.cut_short = true;
     } else {
       result.kind = "crashed";
-      result.detail = String((error as Error).message).split("\n")[0]!.replace(/https?:\/\/\S+/g, shownUrl).slice(0, 200);
+      result.detail = errorKind(error);
     }
   } finally {
     clearTimeout(hardStop);
@@ -280,6 +319,7 @@ export async function run(options: RunOptions): Promise<RunResult> {
       result.notes[check] = result.cut_short ? "the run was cut short" : "I could not get far enough to try it";
     }
   }
+  result.detail = scrub(result.detail);
   result.duration_ms = Date.now() - started;
   return result;
 
@@ -295,13 +335,13 @@ export async function run(options: RunOptions): Promise<RunResult> {
     page.on("dialog", (d) => { popups += 1; d.dismiss().catch(() => {}); });
     page.on("request", (r) => {
       inflight += 1;
-      if (r.isNavigationRequest() && r.frame() === page.mainFrame()) hosts.add(new URL(r.url()).hostname);
+      if (isMainNavigation(r, page.mainFrame())) hosts.add(new URL(r.url()).hostname);
     });
     page.on("requestfinished", () => { inflight -= 1; });
     page.on("requestfailed", () => { inflight -= 1; });
     let status: Response | null = null;
     page.on("response", (r) => {
-      if (r.request().isNavigationRequest() && r.frame() === page.mainFrame()) status = r;
+      if (isMainNavigation(r.request(), page.mainFrame())) status = r;
     });
 
     const begin = Date.now();
@@ -358,15 +398,21 @@ export async function run(options: RunOptions): Promise<RunResult> {
     if (!followed) result.waited_ms = Math.max(result.waited_ms, (readableAt || Date.now()) - begin);
 
     if (snap.overlay) {
-      const reject = snap.overlay.buttons.find((b) => REJECT.test(b.text) && !/accept all|allow all/i.test(b.text));
+      const reject = snap.overlay.buttons.find((b) => isRefusal(b.text));
+      let gone = false;
       if (reject) {
-        step(`closed the cookie banner with "${reject.text}"`);
         await (await locate(page, reject.id)).click({ timeout: 3000 }).catch(() => {});
-        await page.waitForTimeout(400);
-        snap = await readPage(page);
-      } else if (snap.overlay.covers) {
+        // A banner may take a moment to leave.
+        for (let i = 0; i < 4 && !gone; i++) {
+          await page.waitForTimeout(400);
+          snap = await readPage(page);
+          gone = !snap.overlay?.buttons.some((b) => b.id === reject.id);
+        }
+        step(gone ? `closed the cookie banner with "${reject.text}"` : `tried "${reject.text}" on the cookie banner and it stayed`);
+      }
+      if (!gone && snap.overlay?.covers) {
         await shoot(page, "first");
-        throw new Stop("cookie_wall", "a cookie wall covers the page and offers no way to refuse");
+        throw new Stop("cookie_wall", "a cookie wall covers the page and I could not refuse it");
       }
     }
     return { page, snap, inflight: () => inflight, popups: () => popups };
@@ -466,7 +512,7 @@ export async function run(options: RunOptions): Promise<RunResult> {
         await next.page.close();
       } catch (error) {
         if (timedOut) throw error;
-        step(`that page did not open (${(error as Error).message.split("\n")[0]!.slice(0, 120)}), so I moved on`);
+        step(`that page did not open (${error instanceof Stop ? error.message : errorKind(error)}), so I moved on`);
       }
     }
     if (result.checks.leftovers !== "found") {
@@ -505,26 +551,38 @@ export async function run(options: RunOptions): Promise<RunResult> {
   async function press(context: BrowserContext, proxy: CheckingProxy, target: URL): Promise<void> {
     async function attempt(loaded: Loaded, aim: Target, value: string, before: Snapshot): Promise<Round | string> {
       const { page } = loaded;
-      const field = before.fields.find((f) => f.visible && f.type === aim.field.type && f.label === aim.field.label);
-      const button = before.buttons.find((b) => b.visible && b.text === aim.button.text);
-      if (!field || !button) return "the text box or button was not there a second time";
+      // The same checks as the first look, so a twin button or a changed form is never pressed.
+      const same = (snap: Snapshot) => {
+        const found = findTarget(snap, page.url());
+        const matches = typeof found !== "string" && found.field.type === aim.field.type &&
+          found.field.label === aim.field.label && found.button.text === aim.button.text;
+        return matches ? found : null;
+      };
+      const now = same(before);
+      if (!now) return "the text box or button was not there a second time, or no longer looked safe";
       const path = new URL(page.url()).pathname;
       const popups = loaded.popups();
-      step(`typed "${clean(value, 40)}" and pressed "${button.text}"`);
+      const quoted = `"${clean(value, 40)}"`;
+      let stage = "typing into the box";
+      const started = Date.now();
       try {
-        for (const other of aim.others) {
-          const now = before.fields.find((f) => f.visible && f.label === other.label);
-          if (now) await (await locate(page, now.id)).fill(validValue(now, 1), { timeout: 5000 });
-        }
-        await (await locate(page, field.id)).fill(value, { timeout: 5000 });
+        for (const other of now.others) await (await locate(page, other.id)).fill(validValue(other, 1), { timeout: 5000 });
+        await (await locate(page, now.field.id)).fill(value, { timeout: 5000 });
+        stage = "reading the page after typing";
         const typed = await readPage(page);
-        if (typed.fields.find((f) => f.id === field.id)?.valid === false) return "the box would not accept what I typed";
-        await (await locate(page, button.id)).click({ timeout: 15_000 });
+        if (typed.fields.find((f) => f.id === now.field.id)?.valid === false) return "the box would not accept what I typed";
+        // Typing can change the form, so the exact controls are checked once more.
+        const still = same(typed);
+        if (still?.field.id !== now.field.id || still.button.id !== now.button.id) {
+          return "the form changed while I typed, so I did not press anything";
+        }
+        stage = "pressing the button";
+        await (await locate(page, now.button.id)).click({ timeout: 15_000 });
       } catch (error) {
-        const said = (error as Error).message.replace(/\u001b\[\d+m/g, "").split("\n").map((l) => l.trim()).filter(Boolean);
-        step(`that did not work: ${said[0]?.slice(0, 80)} (last seen: ${said.at(-1)?.slice(0, 80)})`);
+        step(`tried ${quoted}: failed while ${stage} after ${Date.now() - started} ms (${errorKind(error)})`);
         return "I could not type into the box or press the button";
       }
+      step(`typed ${quoted} and pressed "${now.button.text}"`);
       const begin = Date.now();
       let after = before;
       let last = "";
