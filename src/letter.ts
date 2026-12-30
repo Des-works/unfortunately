@@ -1,5 +1,6 @@
 // The letter is built by code from evidence. A reason without evidence cannot exist here.
-import { MIN_WORDS } from "./checks/unclear.ts";
+import { KINDS, MAX_REASONS } from "./judge.ts";
+import type { Verdict } from "./judge.ts";
 import type { History } from "./memory.ts";
 import { clerkRemark } from "./remark.ts";
 import type { Outcome, Remarker } from "./remark.ts";
@@ -13,7 +14,6 @@ export const TITLES: Record<Check, string> = {
   leftovers: "Leftover template text",
   all_clear: "Passing nonsense",
   untestable: "No way in to try it",
-  unclear: "A first screen that says too little",
 };
 
 const SETUP = "The Department has noted the following.";
@@ -26,8 +26,6 @@ function fact(e: Evidence): string {
       return "I typed nonsense where the page asks for something specific. It gave a passing verdict anyway.";
     case "untestable":
       return "The main thing sits behind a sign in, a payment or an app store, and I found no demo or guest way in.";
-    case "unclear":
-      return `First impression: the first screen has fewer than ${MIN_WORDS} words of text outside its menus and buttons, so it does not say what this does or who it is for.`;
     case "leftovers":
       return {
         bracket: "Template text that was meant to be filled in is showing.",
@@ -43,10 +41,9 @@ const FIXES: Record<Check, string> = {
   leftovers: "Replace the leftover with the real words or the real value, or remove that line.",
   all_clear: "Before giving a verdict, check the input is the kind you ask for, and say so when it is not.",
   untestable: "Add a demo or guest path that works without an account, and link it from the first screen.",
-  unclear: "Put one plain sentence at the top that says what this does and who it is for.",
 };
 
-function opening(r: RunResult, declined: boolean, examined: boolean): string[] {
+function opening(r: RunResult, outcome: Outcome): string[] {
   const detail = clean(r.detail);
   switch (r.kind) {
     case "refused":
@@ -66,12 +63,13 @@ function opening(r: RunResult, declined: boolean, examined: boolean): string[] {
   if (r.kind === "github") {
     lines.push("I could read the README. I could not test the app from this link.");
     if (r.demo_links.length) lines.push(`The README points to a live version. Send me that instead: ${r.demo_links.join("  ")}`);
-  } else if (declined) {
-    lines.push("Unfortunately, the Department cannot let this one through as it stands.");
-  } else if (examined) {
-    lines.push("I looked for a reason and could not prove one.");
   } else {
-    lines.push("I could not finish looking, so I have no verdict.");
+    lines.push({
+      declined: "Unfortunately, the Department cannot let this one through as it stands.",
+      arguing: "Regrettably, we are still arguing about this one.",
+      no_grounds: "I looked for a reason and could not prove one.",
+      not_assessed: "I could not finish looking, so I have no verdict.",
+    }[outcome]);
   }
   if (r.kind === "slow") {
     lines.push(`From where I sit, it took about ${Math.round(r.waited_ms / 1000)} seconds before there was anything to read. I waited, and judged what appeared.`);
@@ -80,14 +78,26 @@ function opening(r: RunResult, declined: boolean, examined: boolean): string[] {
   return lines;
 }
 
-export async function writeLetter(r: RunResult, options: { history?: History; remarker?: Remarker } = {}): Promise<string> {
-  // Only evidence makes a reason.
-  const reasons = CHECKS.map((check) => ({ check, proof: r.evidence.filter((e) => e.check === check) }))
+export async function writeLetter(
+  r: RunResult,
+  options: { history?: History; remarker?: Remarker; verdict?: Verdict } = {},
+): Promise<string> {
+  // Proven first: only evidence makes a proven reason, and three is the most anyone gets.
+  const proven = CHECKS.map((check) => ({ check, proof: r.evidence.filter((e) => e.check === check) }))
     .filter((x) => x.proof.length > 0);
+  const shown = proven.slice(0, MAX_REASONS);
+  const arguable = (options.verdict?.reasons ?? []).slice(0, MAX_REASONS - shown.length);
   const opened = !["refused", "dead_link", "bot_block", "never_loaded", "cookie_wall", "crashed", "github"].includes(r.kind) &&
     CHECKS.some((c) => r.checks[c] !== "not_tested");
-  const outcome: Outcome = reasons.length ? "declined" : opened ? "no_grounds" : "not_assessed";
-  const stamp = { declined: "DECLINED, WITH REGRET", no_grounds: "NO GROUNDS PROVEN", not_assessed: "NOT ASSESSED" }[outcome];
+  const outcome: Outcome = shown.length || arguable.length > 1 ? "declined"
+    : arguable.length ? "arguing"
+    : opened ? "no_grounds" : "not_assessed";
+  const stamp = {
+    declined: "DECLINED, WITH REGRET",
+    arguing: "STILL UNDER ARGUMENT",
+    no_grounds: "NO GROUNDS PROVEN",
+    not_assessed: "NOT ASSESSED",
+  }[outcome];
 
   const out: string[] = [
     "THE DEPARTMENT OF REGRET",
@@ -98,13 +108,13 @@ export async function writeLetter(r: RunResult, options: { history?: History; re
     "",
     "Dear Applicant,",
     "",
-    ...opening(r, reasons.length > 0, opened),
+    ...opening(r, outcome),
   ];
   if (r.cut_short) out.push(`I had to stop early (${clean(r.detail)}). What follows is only what I proved before that.`);
   out.push("", `[ STAMP: ${stamp} ]`);
 
-  reasons.forEach(({ check, proof }, i) => {
-    out.push("", `Reason ${i + 1}: ${TITLES[check]}`, `  ${SETUP}`);
+  shown.forEach(({ check, proof }, i) => {
+    out.push("", `Reason ${i + 1} (PROVEN): ${TITLES[check]}`, `  ${SETUP}`);
     for (const e of proof) {
       out.push(`  ${fact(e)}`);
       if (e.input) out.push(`  I typed: "${clean(e.input)}"`);
@@ -114,6 +124,21 @@ export async function writeLetter(r: RunResult, options: { history?: History; re
     }
     out.push(`  To fix: ${FIXES[check]}`);
   });
+  if (proven.length > shown.length) {
+    out.push("", `Also proven, and waiting for next time: ${proven.slice(MAX_REASONS).map((x) => TITLES[x.check]).join("; ")}.`);
+  }
+
+  arguable.forEach((a, i) => {
+    out.push("", `Reason ${shown.length + i + 1} (ARGUABLE, the clerk's opinion): ${KINDS[a.kind]}`, `  ${a.feeling}`);
+    if (a.quote) out.push(`  On the page: "${a.quote}"`);
+    else if (a.step) out.push(`  Step ${a.step.n}: ${clean(a.step.action)}`);
+    out.push(`  To fix: ${a.fix}`);
+    if (a.wording) out.push(`  Try: "${a.wording}"`);
+  });
+
+  if (options.verdict?.status === "closed") {
+    out.push("", `The opinion desk is closed (${options.verdict.why}). This letter holds only what code could prove.`);
+  }
 
   if (!["refused", "crashed"].includes(r.kind)) {
     out.push("", "What I could not test");
@@ -121,7 +146,7 @@ export async function writeLetter(r: RunResult, options: { history?: History; re
       for (const check of CHECKS) {
         if (r.checks[check] === "not_tested") out.push(`  - ${TITLES[check]}: ${clean(r.notes[check] ?? "not tried")}.`);
       }
-    } else out.push("  - All five of my checks.");
+    } else out.push("  - All of my checks.");
     out.push("  - Anything behind a sign in, a payment or a file upload.");
   }
 
@@ -136,7 +161,7 @@ export async function writeLetter(r: RunResult, options: { history?: History; re
     list("Not rechecked, so I will not call it fixed", history.unchecked);
     list("New this time", history.fresh);
     if (!history.fixed.length && !history.still.length && !history.unchecked.length && !history.fresh.length) {
-      out.push("  Nothing to compare: neither letter found a reason.");
+      out.push("  Nothing to compare: neither letter proved a reason.");
     }
   }
 

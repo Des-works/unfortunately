@@ -67,7 +67,7 @@ export function openMemory(file: string) {
         // not a link
       }
       db.prepare("INSERT INTO runs VALUES (?, ?, ?, ?, ?, ?)")
-        .run(result.run_id, linkKey(link), site, result.origin, result.at, JSON.stringify(result));
+        .run(result.run_id, linkKey(link), site, result.origin, result.at, JSON.stringify({ ...result, page: undefined }));
     },
     /** The last run of this link, by the same kind of asker, that actually opened the page. */
     previous(link: string, origin: Origin): RunResult | null {

@@ -24,18 +24,28 @@ const INSTRUCTION = /\b(replace|fill in|fill out|for example|e\.g\.|placeholder|
 export interface Hit {
   rule: "bracket" | "lorem" | "todo" | "broken_value";
   seen: string;
+  /** The leftover itself, for finding it on the screen. */
+  match: string;
+}
+
+/** A long line is cut around the leftover, so the receipt always shows it. */
+function excerpt(line: string, at: number): string {
+  if (line.length <= 200) return line;
+  const from = Math.max(0, Math.min(at - 120, line.length - 200));
+  return `${from ? "..." : ""}${line.slice(from, from + 200)}${from + 200 < line.length ? "..." : ""}`;
 }
 
 export function findLeftovers(lines: string[], title = ""): Hit[] {
   const hits: Hit[] = [];
   for (const line of lines) {
     let rule: Hit["rule"] | null = null;
-    if (VALUE_ONLY.test(line)) rule = "broken_value";
+    let match: RegExpExecArray | null;
+    if ((match = VALUE_ONLY.exec(line))) rule = "broken_value";
     else if (INSTRUCTION.test(line)) continue;
-    else if (BRACKET.test(line) || MUSTACHE.test(line)) rule = "bracket";
-    else if (/lorem ipsum/i.test(line) && !/lorem/i.test(title)) rule = "lorem";
-    else if (/\b(TODO|FIXME):/.test(line)) rule = "todo";
-    if (rule) hits.push({ rule, seen: line.slice(0, 200) });
+    else if ((match = BRACKET.exec(line) ?? MUSTACHE.exec(line))) rule = "bracket";
+    else if ((match = /lorem ipsum/i.exec(line)) && !/lorem/i.test(title)) rule = "lorem";
+    else if ((match = /\b(TODO|FIXME):/.exec(line))) rule = "todo";
+    if (rule && match) hits.push({ rule, seen: excerpt(line, match.index), match: match[0] });
     if (hits.length === 3) break;
   }
   return hits;

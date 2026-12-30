@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><title>Typing demo</title>
+<h1>Replies that type themselves</h1>
+<p id="say"></p>
+<script>
+const words = "For a fair price I can fix the slow checkout by Friday afternoon and show you the numbers before and after the change".split(" ");
+let n = 0;
+const next = () => { say.textContent = words.slice(0, ++n).join(" "); if (n < words.length) setTimeout(next, 500); };
+next();
+</script></html>

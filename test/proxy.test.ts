@@ -94,7 +94,7 @@ describe("checking proxy", () => {
     for (const host of ["127.0.0.1", "localhost", "[::1]", "a.localhost"]) {
       await page.goto(`http://${host}:${secret.port}/`, { timeout: 5000 }).catch(() => null);
     }
-    await page.goto("http://fixtures.test/unclear-clean");
+    await page.goto("http://fixtures.test/plain-clean");
     await page.evaluate(async (port) => {
       await fetch(`http://127.0.0.1:${port}/`, { mode: "no-cors" }).catch(() => {});
       const img = new Image();
@@ -140,14 +140,14 @@ describe("checking proxy", () => {
     };
     // A bare page shows what the launch flags alone allow.
     const bare = await browser.newPage();
-    await bare.goto("http://fixtures.test/unclear-clean");
+    await bare.goto("http://fixtures.test/plain-clean");
     await bare.evaluate(gather, udp.address().port);
     await bare.close();
     assert.equal(packets, 0);
 
     const context = await newContext(browser, "laptop");
     const page = await context.newPage();
-    await page.goto("http://fixtures.test/unclear-clean");
+    await page.goto("http://fixtures.test/plain-clean");
     assert.equal(await page.evaluate(() => typeof (globalThis as any).RTCPeerConnection), "undefined");
     await context.close();
     udp.close();
@@ -170,9 +170,9 @@ test("a name that changes address: the checked address is dialled, and the priva
       },
     }),
   });
-  const first = await through(proxy.url, "http://rebind.example/unclear-clean");
+  const first = await through(proxy.url, "http://rebind.example/plain-clean");
   assert.equal(first.status, 200);
-  const second = await through(proxy.url, "http://rebind.example/unclear-clean");
+  const second = await through(proxy.url, "http://rebind.example/plain-clean");
   assert.equal(second.status, 403);
   assert.deepEqual(dialled, ["93.184.216.34:80"]);
   assert.equal(lookups, 2);
@@ -183,9 +183,9 @@ test("a name that changes address: the checked address is dialled, and the priva
 test("the download cap cuts the run off", async () => {
   const fixtures = await startFixtures();
   const proxy = await startProxy({ maxBytes: 100, test: testAllowance({ hosts: { "fixtures.test": fixtures.port } }) });
-  await through(proxy.url, "http://fixtures.test/unclear-clean").catch(() => null);
+  await through(proxy.url, "http://fixtures.test/plain-clean").catch(() => null);
   assert.equal(proxy.stats.capped, true);
-  const next = await through(proxy.url, "http://fixtures.test/unclear-clean");
+  const next = await through(proxy.url, "http://fixtures.test/plain-clean");
   assert.equal(next.status, 403);
   await proxy.close();
   await fixtures.close();

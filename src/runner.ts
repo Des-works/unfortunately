@@ -10,7 +10,6 @@ import type { Size } from "./browser.ts";
 import { findLeftovers, looksLikeDocs } from "./checks/leftovers.ts";
 import { findTarget, isVerifyAction, judgeAllClear, judgeStuck, NONSENSE, statedRule, validValue } from "./checks/press.ts";
 import type { Round, Target, Verdict } from "./checks/press.ts";
-import { unclear } from "./checks/unclear.ts";
 import { gateOn, hasWayIn } from "./checks/untestable.ts";
 import { readPage } from "./page-read.ts";
 import type { Link, Snapshot } from "./page-read.ts";
@@ -18,7 +17,7 @@ import { startProxy } from "./proxy.ts";
 import type { CheckingProxy } from "./proxy.ts";
 import type { TestHooks } from "./test-allowance.ts";
 import { CHECKS, clean, shownUrl } from "./types.ts";
-import type { Check, Kind, Mode, Origin, RunResult, Step } from "./types.ts";
+import type { Check, Kind, Mode, Origin, PageText, RunResult, Step } from "./types.ts";
 
 export const LIMITS = {
   softMs: 60_000,
@@ -26,6 +25,8 @@ export const LIMITS = {
   gotoMs: 20_000,
   contentMs: 15_000,
   settleMs: 10_000,
+  /** Demos play after load: the first page is watched this long, or until it goes quiet. */
+  watchMs: 14_000,
   slowMs: 5_000,
   followedLinks: 3,
   /** No new page is followed after this, and each one gets less time than the first. */
@@ -107,6 +108,41 @@ function isEnglish(page: Snapshot): boolean {
   return letters.length === 0 || latin / letters.length > 0.7;
 }
 
+/** Looks in the page and then in its frames; open shadow roots are searched anyway. */
+async function locate(page: Page, id: string) {
+  const selector = `[data-uf="${id}"]`;
+  for (const frame of page.frames()) {
+    if (await frame.locator(selector).count().catch(() => 0)) return frame.locator(selector);
+  }
+  return page.locator(selector);
+}
+
+/** The words for the opinion desk, from every reading of the first page. */
+function pageText(reads: Snapshot[], screenshot: string): PageText {
+  const first = reads[0]!;
+  const after = reads[1] ?? first;
+  const both = (a: string[], b: string[]) => [...new Set([...a, ...b])];
+  // A line must stand unchanged through two readings, so half typed text is never judged.
+  const count = new Map<string, number>();
+  for (const read of reads) for (const line of new Set(read.outline)) count.set(line, (count.get(line) ?? 0) + 1);
+  const needed = reads.length > 2 ? 2 : 1;
+  const stable = (line: string) => count.get(line)! >= needed;
+  const inAfter = new Set(after.outline);
+  const lines = [...after.outline.filter(stable), ...[...count.keys()].filter((l) => !inAfter.has(l) && stable(l))];
+  const controls: PageText["controls"] = [
+    ...after.buttons.filter((b) => b.visible).map((b) => ({ type: "button" as const, text: b.text })),
+    ...after.fields.filter((f) => f.visible).map((f) => ({ type: "box" as const, text: f.label })),
+    ...after.links.filter((l) => l.visible).map((l) => ({ type: "link" as const, text: l.text })),
+  ].filter((c) => c.text);
+  return {
+    lines,
+    headings: both(after.headings, first.headings),
+    firstScreen: first.firstScreen,
+    controls,
+    screenshot,
+  };
+}
+
 const signature = (s: Snapshot) => `${s.lines.join("|")}#${s.fields.length}#${s.buttons.length}#${s.media}`;
 
 function meaningful(s: Snapshot): boolean {
@@ -167,7 +203,7 @@ export async function run(options: RunOptions): Promise<RunResult> {
     }
     try {
       // A receipt is worth waiting for on a slow-drawing page; the first look is not.
-      const timeout = name === "first" ? 5000 : 25_000;
+      const timeout = name === "first" ? 10_000 : 25_000;
       const image = await page.screenshot({ type: "jpeg", quality: 70, timeout });
       await mkdir(dir, { recursive: true });
       await writeFile(join(dir, `${name}.jpg`), image);
@@ -179,10 +215,11 @@ export async function run(options: RunOptions): Promise<RunResult> {
 
   async function record(
     page: Page, check: Check, rule: string, seen: string, afterPress = false, extra: { input?: string; asked?: string } = {},
+    find = seen,
   ): Promise<void> {
     const at = result.steps.at(-1)!;
     const id = `ev_${result.evidence.length + 1}`;
-    const shot = await shoot(page, id, seen);
+    const shot = await shoot(page, id, find);
     result.checks[check] = "found";
     delete result.notes[check];
     result.evidence.push({
@@ -324,7 +361,7 @@ export async function run(options: RunOptions): Promise<RunResult> {
       const reject = snap.overlay.buttons.find((b) => REJECT.test(b.text) && !/accept all|allow all/i.test(b.text));
       if (reject) {
         step(`closed the cookie banner with "${reject.text}"`);
-        await page.locator(`[data-uf="${reject.id}"]`).click({ timeout: 3000 }).catch(() => {});
+        await (await locate(page, reject.id)).click({ timeout: 3000 }).catch(() => {});
         await page.waitForTimeout(400);
         snap = await readPage(page);
       } else if (snap.overlay.covers) {
@@ -340,7 +377,23 @@ export async function run(options: RunOptions): Promise<RunResult> {
     const home = await open(context, proxy, target.href);
     result.visited.push(shownUrl(home.page.url()));
     if (result.waited_ms > limits.slowMs) result.kind = "slow";
-    await shoot(home.page, "first");
+    let firstShot = await shoot(home.page, "first");
+
+    // 3D was on for the first screenshot; from here on it stops drawing.
+    await context.addInitScript(() => { (globalThis as unknown as { __ufStill: boolean }).__ufStill = true; });
+    let had3d = false;
+    for (const frame of home.page.frames()) {
+      had3d = (await frame.evaluate(() => {
+        const state = globalThis as unknown as { __uf3d?: boolean; __ufStill?: boolean };
+        state.__ufStill = true;
+        return Boolean(state.__uf3d);
+      }).catch(() => false)) || had3d;
+    }
+    if (had3d) {
+      // A page too busy drawing to be photographed gets a second try on its last frame.
+      if (!firstShot.file) firstShot = await shoot(home.page, "first");
+      step("stopped the 3D drawing after the first screenshot");
+    }
 
     if (isGithubRepo(target)) {
       step("read the README");
@@ -355,14 +408,17 @@ export async function run(options: RunOptions): Promise<RunResult> {
 
     // Leftovers, on the landing page and then on a few pages of the same site.
     let leftoverPages = 0;
+    const known = (match: string) => result.evidence.some((e) => e.check === "leftovers" && e.seen_text.includes(match));
     const leftovers = async (loaded: Loaded) => {
       if (looksLikeDocs(loaded.page.url(), loaded.snap)) return;
       leftoverPages += 1;
-      for (const hit of findLeftovers(loaded.snap.lines, loaded.snap.title)) {
-        if (result.evidence.some((e) => e.check === "leftovers" && e.seen_text === hit.seen)) continue;
-        await record(loaded.page, "leftovers", hit.rule, hit.seen);
+      const coded = new Set(loaded.snap.coded);
+      for (const hit of findLeftovers(loaded.snap.lines.filter((l) => !coded.has(l)), loaded.snap.title)) {
+        if (known(hit.match)) continue;
+        await record(loaded.page, "leftovers", hit.rule, hit.seen, false, {}, hit.match);
       }
     };
+    const asFirstSeen = home.snap;
     await home.page.mouse.wheel(0, 4000).catch(() => {});
     await home.page.waitForTimeout(300);
     home.snap = await readPage(home.page);
@@ -370,14 +426,30 @@ export async function run(options: RunOptions): Promise<RunResult> {
     step("read and scrolled the first page");
     await leftovers(home);
 
-    let first: ReturnType<typeof unclear> | null = null;
-    if (!english) note("unclear", "the page is not in English");
-    else {
-      first = unclear(home.snap);
-      if (first.status === "found") await record(home.page, "unclear", "first_screen_says_nothing", first.seen);
-      else if (first.status === "not_found") result.checks.unclear = "not_found";
-      else note("unclear", first.why!);
+    // What appears later counts too, and is photographed while it is still there.
+    const shown = new Set([...asFirstSeen.lines, ...home.snap.lines]);
+    const reads = [asFirstSeen, home.snap];
+    const watching = Date.now();
+    let grew = 0;
+    for (let quiet = 0; quiet < 3 && Date.now() - watching < limits.watchMs && !late() && !timedOut; ) {
+      await home.page.waitForTimeout(1500);
+      const now = await readPage(home.page).catch(() => null);
+      if (!now) continue;
+      reads.push(now);
+      const fresh = now.lines.filter((l) => !shown.has(l));
+      quiet = fresh.length ? 0 : quiet + 1;
+      if (!fresh.length) continue;
+      grew += 1;
+      fresh.forEach((l) => shown.add(l));
+      const coded = new Set(now.coded);
+      if (!looksLikeDocs(home.page.url(), now)) {
+        for (const hit of findLeftovers(fresh.filter((l) => !coded.has(l)), now.title)) {
+          if (!known(hit.match)) await record(home.page, "leftovers", hit.rule, hit.seen, false, {}, hit.match);
+        }
+      }
     }
+    if (grew) step("watched the first page and more text appeared by itself");
+    if (english) result.page = pageText(reads, firstShot.file);
 
     const gate = hasWayIn(home.snap) ? null : gateOn(home.snap);
     let wayInElsewhere = false;
@@ -442,12 +514,12 @@ export async function run(options: RunOptions): Promise<RunResult> {
       try {
         for (const other of aim.others) {
           const now = before.fields.find((f) => f.visible && f.label === other.label);
-          if (now) await page.locator(`[data-uf="${now.id}"]`).fill(validValue(now, 1), { timeout: 5000 });
+          if (now) await (await locate(page, now.id)).fill(validValue(now, 1), { timeout: 5000 });
         }
-        await page.locator(`[data-uf="${field.id}"]`).fill(value, { timeout: 5000 });
+        await (await locate(page, field.id)).fill(value, { timeout: 5000 });
         const typed = await readPage(page);
         if (typed.fields.find((f) => f.id === field.id)?.valid === false) return "the box would not accept what I typed";
-        await page.locator(`[data-uf="${button.id}"]`).click({ timeout: 15_000 });
+        await (await locate(page, button.id)).click({ timeout: 15_000 });
       } catch (error) {
         const said = (error as Error).message.replace(/\u001b\[\d+m/g, "").split("\n").map((l) => l.trim()).filter(Boolean);
         step(`that did not work: ${said[0]?.slice(0, 80)} (last seen: ${said.at(-1)?.slice(0, 80)})`);
@@ -478,9 +550,10 @@ export async function run(options: RunOptions): Promise<RunResult> {
       if (looksLikeDocs(loaded.page.url(), round.after)) return;
       const old = new Set(round.before.lines);
       const fresh = round.after.lines.filter((l) => !old.has(l) && !l.includes(typed.slice(0, 30)));
-      for (const hit of findLeftovers(fresh, round.after.title)) {
-        if (result.evidence.some((e) => e.check === "leftovers" && e.seen_text === hit.seen)) continue;
-        await record(loaded.page, "leftovers", hit.rule, hit.seen, true);
+      const coded = new Set(round.after.coded);
+      for (const hit of findLeftovers(fresh.filter((l) => !coded.has(l)), round.after.title)) {
+        if (result.evidence.some((e) => e.check === "leftovers" && e.seen_text.includes(hit.match))) continue;
+        await record(loaded.page, "leftovers", hit.rule, hit.seen, true, {}, hit.match);
       }
     };
 

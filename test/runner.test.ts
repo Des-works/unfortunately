@@ -38,7 +38,6 @@ describe("each check fires on its bad page and stays quiet on the clean one", { 
     ["leftovers", "leftovers", "look"],
     ["all_clear", "allclear", "press"],
     ["untestable", "untestable", "look"],
-    ["unclear", "unclear", "look"],
   ];
   for (const [check, name, mode] of pairs) {
     test(`${check}: bad page`, async () => {
@@ -138,7 +137,7 @@ describe("traps", { concurrency: 2 }, () => {
     assert.equal(dead.kind, "dead_link", why(dead));
     const french = await go("french");
     assert.equal(french.kind, "non_english", why(french));
-    assert.equal(french.checks.unclear, "not_tested");
+    assert.equal(french.page, undefined);
     for (const r of [bot, dead, french]) assert.doesNotMatch(await writeLetter(r), /Unfortunately/);
   });
 

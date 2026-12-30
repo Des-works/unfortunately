@@ -1,6 +1,6 @@
 import type { Size } from "./browser.ts";
 
-export const CHECKS = ["stuck", "leftovers", "all_clear", "untestable", "unclear"] as const;
+export const CHECKS = ["stuck", "all_clear", "untestable", "leftovers"] as const;
 export type Check = (typeof CHECKS)[number];
 export type Status = "found" | "not_found" | "not_tested";
 export type Mode = "look" | "press";
@@ -42,6 +42,16 @@ export interface Evidence {
   asked?: string;
 }
 
+/** What the opinion desk reads. Untrusted data, kept out of memory. */
+export interface PageText {
+  lines: string[];
+  headings: string[];
+  firstScreen: string[];
+  controls: { type: "button" | "link" | "box"; text: string }[];
+  /** File name of the first screenshot, or empty. */
+  screenshot: string;
+}
+
 export interface RunResult {
   run_id: string;
   url: string;
@@ -61,6 +71,7 @@ export interface RunResult {
   waited_ms: number;
   duration_ms: number;
   cut_short: boolean;
+  page?: PageText;
 }
 
 /** The address as shown and stored: no query string, no fragment. */

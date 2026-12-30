@@ -26,7 +26,9 @@ export function findTarget(page: Snapshot, pageUrl: string): Target | string {
   if (!field) return "there is no plain text box I am allowed to type into";
   const near = page.buttons.filter((b) => b.visible && (field.formId ? b.formId === field.formId : b.afterField === field.id));
   // The button text is checked, never guessed: an unfamiliar or sending label is left alone.
-  const button = near.find((b) => safeToPress(b.text));
+  // "Submit" is pressed only when a plain text box is the only thing on the page to fill in.
+  const alone = /^(textarea|text)$/.test(field.type) && page.fields.filter((f) => f.visible).length === 1;
+  const button = near.find((b) => safeToPress(b.text)) ?? (alone ? near.find((b) => /^\s*submit\s*$/i.test(b.text)) : undefined);
   if (!button) return "I found no button next to the text box that was plainly safe to press";
   if (button.formTarget && new URL(button.formTarget).host !== new URL(pageUrl).host) {
     return "the form sends to a different site, so I left it alone";

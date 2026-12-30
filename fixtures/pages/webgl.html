@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><title>Spinning coin</title>
+<h1>A spinning coin for your shop sign</h1>
+<p id="state">The drawing has not been checked yet.</p>
+<p id="beat">Other animation has not been checked yet.</p>
+<canvas id="c" width="300" height="200"></canvas>
+<script>
+const gl = c.getContext("webgl", { preserveDrawingBuffer: true });
+let frames = 0;
+function draw() {
+  // Paint the canvas red, or blue on every other frame, and look at what is there.
+  const red = ++frames % 2;
+  gl.clearColor(red, 0, 1 - red, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  const px = new Uint8Array(4);
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  const follows = px[0] === red * 255;
+  window.stale = (window.stale || 0) + (follows ? 0 : 1);
+  state.textContent = window.stale > 1 ? "The 3D drawing has stopped." : "The 3D drawing is running.";
+  if (frames > 5) beat.textContent = "Other animation is still running.";
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script></html>

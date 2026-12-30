@@ -1,5 +1,5 @@
 // One dry remark from the clerk. A model may supply it later; code decides whether it is allowed.
-export type Outcome = "declined" | "no_grounds" | "not_assessed";
+export type Outcome = "declined" | "arguing" | "no_grounds" | "not_assessed";
 
 export interface Remarker {
   remark(outcome: Outcome): Promise<string | null>;
@@ -10,6 +10,11 @@ const TEMPLATES: Record<Outcome, string[]> = {
     "The Department sends sympathies and a lukewarm mince pie.",
     "Regret has been filed in triplicate, as is traditional.",
     "The office tinsel has seen worse, though not since Monday.",
+  ],
+  arguing: [
+    "Two clerks have stopped speaking to each other over the matter.",
+    "The matter has been referred to a committee of one, who is at lunch.",
+    "The stamp is hovering and the arm is getting tired.",
   ],
   no_grounds: [
     "The Department is visibly disappointed to have nothing to stamp.",

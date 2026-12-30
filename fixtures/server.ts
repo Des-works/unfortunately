@@ -26,7 +26,7 @@ export async function startFixtures(slowMs = 6000): Promise<Fixtures> {
       return;
     }
     const slow = path === "/slow";
-    const name = slow ? "unclear-clean" : path.slice(1);
+    const name = slow ? "plain-clean" : path.slice(1);
     if (slow) await new Promise((r) => setTimeout(r, slowMs));
     try {
       if (!/^[a-z0-9-]+$/.test(name)) throw new Error("bad name");

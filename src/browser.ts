@@ -37,6 +37,26 @@ export async function newContext(browser: Browser, size: Size): Promise<BrowserC
     acceptDownloads: false,
     serviceWorkers: "block",
   });
+  // 3D is drawn in software here and is very slow. Once __ufStill is set, WebGL
+  // stops drawing and the last frame stays. Other animation is left alone.
+  await context.addInitScript(() => {
+    const state = globalThis as unknown as { __uf3d?: boolean; __ufStill?: boolean };
+    const getContext = HTMLCanvasElement.prototype.getContext as (...args: unknown[]) => unknown;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+      if (/webgl/i.test(String(args[0]))) state.__uf3d = true;
+      return getContext.apply(this, args);
+    } as typeof HTMLCanvasElement.prototype.getContext;
+    for (const gl of [globalThis.WebGLRenderingContext, globalThis.WebGL2RenderingContext]) {
+      const proto = gl?.prototype as unknown as Record<string, (...args: unknown[]) => unknown> | undefined;
+      if (!proto) continue;
+      for (const name of ["clear", "drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced", "drawRangeElements"]) {
+        const draw = proto[name];
+        if (draw) proto[name] = function (this: unknown, ...args: unknown[]) {
+          return state.__ufStill ? undefined : draw.apply(this, args);
+        };
+      }
+    }
+  });
   await context.addInitScript(() => {
     for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel", "WebTransport"]) {
       try {

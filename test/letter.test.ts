@@ -37,8 +37,9 @@ test("the letter opens with Unfortunately only when there is evidence", async ()
 
 test("the letter carries the receipt and a fix, with no long dashes or control characters", async () => {
   const letter = await writeLetter(result(Object.fromEntries(CHECKS.map((c) => [c, "found"]))));
-  assert.equal(letter.match(/To fix:/g)!.length, 5);
-  assert.equal(letter.match(/The Department has noted the following\./g)!.length, 5);
+  assert.equal(letter.match(/To fix:/g)!.length, 3);
+  assert.equal(letter.match(/The Department has noted the following\./g)!.length, 3);
+  assert.match(letter, /Also proven, and waiting for next time: Leftover template text\./);
   assert.match(letter, /your similar project/);
   assert.doesNotMatch(letter, /[\u2010-\u2015\u2212\u001b]/);
 });
@@ -55,7 +56,7 @@ test("a remark that states anything about the site is replaced by a template", a
   assert.equal(allowedRemark("The office kettle is in mourning."), true);
   const failing = { remark: async () => { throw new Error("quota"); } };
   assert.equal(await clerkRemark("declined", "seed", failing), templateRemark("declined", "seed"));
-  for (const outcome of ["declined", "no_grounds", "not_assessed"] as const) {
+  for (const outcome of ["declined", "arguing", "no_grounds", "not_assessed"] as const) {
     for (let i = 0; i < 6; i++) assert.ok(allowedRemark(templateRemark(outcome, String.fromCharCode(65 + i))));
   }
 });
@@ -114,7 +115,7 @@ test("only plainly safe buttons are pressed", () => {
 
 const field: Field = { id: "f", tag: "textarea", type: "textarea", label: "About you", value: "", required: true, visible: true, valid: true, sensitive: false, formId: "0" };
 const snap = (lines: string[], more: Partial<Snapshot> = {}): Snapshot => ({
-  title: "", lang: "en", ogType: "", lines, codeBlocks: 0, firstScreen: [], bigVisual: false, fields: [field],
+  title: "", lang: "en", ogType: "", lines, headings: [], coded: [], outline: [], codeBlocks: 0, firstScreen: [], bigVisual: false, fields: [field],
   buttons: [], links: [], hasPassword: false, media: 0, busy: false, overlay: null, ...more,
 });
 const round = (before: Snapshot, after: Snapshot, more: Partial<Round> = {}): Round => ({

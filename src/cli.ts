@@ -2,8 +2,10 @@
 import { readdir, rm, stat, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { judge } from "./judge.ts";
 import { writeLetter } from "./letter.ts";
 import { compare, openMemory } from "./memory.ts";
+import { modelFromEnv } from "./model.ts";
 import { run } from "./runner.ts";
 
 const DATA = fileURLToPath(new URL("../data/", import.meta.url));
@@ -53,11 +55,12 @@ async function main(): Promise<void> {
   memory.save(link, result);
   memory.close();
 
-  const letter = await writeLetter(result, { history });
   const folder = join(runs, result.run_id);
   await mkdir(folder, { recursive: true });
+  const verdict = result.page ? await judge(result, folder, modelFromEnv()) : undefined;
+  const letter = await writeLetter(result, { history, verdict });
   await writeFile(join(folder, "letter.txt"), letter);
-  await writeFile(join(folder, "run.json"), JSON.stringify(result, null, 2));
+  await writeFile(join(folder, "run.json"), JSON.stringify({ ...result, verdict }, null, 2));
   console.log(letter);
   console.error(`Saved to ${folder} (${(result.duration_ms / 1000).toFixed(1)} s)`);
 }

@@ -35,7 +35,12 @@ export interface Snapshot {
   lang: string;
   ogType: string;
   lines: string[];
+  headings: string[];
+  /** Lines with code inside them: read as text, never treated as a leftover. */
+  coded: string[];
   codeBlocks: number;
+  /** The lines with each labelled picture or logo in its place, for the opinion desk. */
+  outline: string[];
   firstScreen: string[];
   bigVisual: boolean;
   fields: Field[];
@@ -50,7 +55,34 @@ export interface Snapshot {
 export async function readPage(page: Page): Promise<Snapshot> {
   return page.evaluate(() => {
     const clip = (s: string | null | undefined, n = 400) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
-    const visible = (el: Element) => {
+    /** The page as seen: open shadow roots and same-origin frames included. */
+    const nodes: Node[] = [];
+    const walk = (root: Node) => {
+      for (const child of root.childNodes) {
+        if (nodes.length > 40_000) return;
+        nodes.push(child);
+        if (child.nodeType !== 1) continue;
+        const el = child as Element;
+        if (el.shadowRoot) walk(el.shadowRoot);
+        // A frame from another site gives no document here.
+        const inner = el.tagName === "IFRAME" ? (el as HTMLIFrameElement).contentDocument : null;
+        if (inner?.body) walk(inner.body);
+        walk(el);
+      }
+    };
+    walk(document);
+    const elements = nodes.filter((n): n is Element => n.nodeType === 1);
+    const all = (selector: string) => elements.filter((el) => el.matches(selector));
+    const frameOf = (el: Element) => el.ownerDocument.defaultView?.frameElement ?? null;
+    /** Distance from the top of the window, adding the frames around the element. */
+    const topOf = (el: Element) => {
+      let top = el.getBoundingClientRect().top;
+      for (let f = frameOf(el); f; f = frameOf(f)) top += f.getBoundingClientRect().top;
+      return top;
+    };
+    const visible = (el: Element): boolean => {
+      const frame = frameOf(el);
+      if (frame && !visible(frame)) return false;
       if (!(el as HTMLElement).checkVisibility({ opacityProperty: true, visibilityProperty: true } as never)) return false;
       const r = el.getBoundingClientRect();
       return r.width > 1 && r.height > 1;
@@ -67,33 +99,60 @@ export async function readPage(page: Page): Promise<Snapshot> {
 
     const blocks = new Map<Element, string>();
     const first = new Map<Element, string>();
-    const walker = document.createTreeWalker(document.body ?? document.documentElement, NodeFilter.SHOW_TEXT);
-    let nodes = 0;
-    for (let node = walker.nextNode(); node && nodes < 8000; node = walker.nextNode()) {
-      const parent = node.parentElement;
-      if (!parent || !node.nodeValue?.trim()) continue;
-      if (parent.closest("script,style,noscript,template,code,pre,kbd,samp,textarea,select,[contenteditable]")) continue;
+    const heads = new Set<Element>();
+    const coded = new Set<Element>();
+    const order = new Set<Element>();
+    const pictures = new Map<Element, string>();
+    let read = 0;
+    for (const node of nodes) {
+      if (node.nodeType === 1 && (node as Element).matches("img,[role=img]") && pictures.size < 40) {
+        const el = node as Element;
+        const label = clip(el.getAttribute("alt") || el.getAttribute("aria-label"), 100);
+        if (label && visible(el)) {
+          pictures.set(el, `(picture: ${label})`);
+          order.add(el);
+        }
+      }
+      if (node.nodeType !== 3 || read >= 8000 || !node.nodeValue?.trim()) continue;
+      const host = (node.parentNode as ShadowRoot | null)?.host;
+      const parent = node.parentElement ?? host;
+      if (!parent) continue;
+      // Text under a shadow host that no slot picks up is never drawn.
+      if (node.parentElement?.shadowRoot && !(node as Text).assignedSlot) continue;
+      if (parent.closest("head,script,style,noscript,template,pre,textarea,select,[contenteditable]")) continue;
       if (!visible(parent)) continue;
-      nodes++;
+      read++;
       let block: Element = parent;
-      while (block.parentElement && /^(inline|contents)$/.test(getComputedStyle(block).display)) block = block.parentElement;
-      blocks.set(block, (blocks.get(block) ?? "") + node.nodeValue);
+      // Headlines are often split into one inline-block span per word; those belong together.
+      let spaced = "";
+      while (block.parentElement) {
+        const display = getComputedStyle(block).display;
+        const word = block.tagName === "SPAN" && /^inline-(block|flex)$/.test(display);
+        if (!word && !/^(inline|contents)$/.test(display)) break;
+        if (word) spaced = " ";
+        block = block.parentElement;
+      }
+      if (parent.closest("code,kbd,samp")) coded.add(block);
+      order.add(block);
+      blocks.set(block, (blocks.get(block) ?? "") + spaced + node.nodeValue);
+      if (parent.closest("h1,h2,h3,[role=heading]")) heads.add(block);
       const r = parent.getBoundingClientRect();
-      if (r.top < innerHeight && r.bottom > 0 && !parent.closest("a,button,nav,[role=button],[role=navigation]")) {
+      const top = topOf(parent);
+      if (top < innerHeight && top + r.height > 0 && !parent.closest("a,button,nav,[role=button],[role=navigation]")) {
         first.set(block, (first.get(block) ?? "") + node.nodeValue);
       }
     }
     const unique = (m: Map<Element, string>, n: number) =>
-      [...new Set([...m.values()].map((s) => clip(s)).filter(Boolean))].slice(0, n);
+      [...new Set([...m.values()].map((s) => clip(s, 600)).filter(Boolean))].slice(0, n);
 
     const secretSelector =
       "input[type=password],input[type=email],input[type=file],input[type=tel],input[autocomplete^=cc-]";
-    const forms = [...document.forms];
+    const forms = all("form") as HTMLFormElement[];
     const formIdOf = (el: Element) => {
       const form = (el as HTMLInputElement).form ?? el.closest("form");
       return form ? String(forms.indexOf(form as HTMLFormElement)) : "";
     };
-    const fieldEls = [...document.querySelectorAll("input,textarea,select")].slice(0, 60);
+    const fieldEls = all("input,textarea,select").slice(0, 60);
     const fields = fieldEls
       .filter((el) => !/^(hidden|submit|button|reset|image)$/.test((el as HTMLInputElement).type))
       .map((el) => {
@@ -121,11 +180,11 @@ export async function readPage(page: Page): Promise<Snapshot> {
         };
       });
 
-    const buttonEls = [...document.querySelectorAll("button,input[type=submit],input[type=button],[role=button]")].slice(0, 80);
+    const buttonEls = all("button,input[type=submit],input[type=button],[role=button]").slice(0, 80);
     const buttons = buttonEls.map((el) => {
       let afterField = "";
       for (const f of fieldEls) {
-        if (f.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) afterField = f.getAttribute("data-uf") ?? afterField;
+        if (f.getRootNode() === el.getRootNode() && f.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) afterField = f.getAttribute("data-uf") ?? afterField;
       }
       const form = (el as HTMLButtonElement).form ?? el.closest("form");
       return {
@@ -140,13 +199,13 @@ export async function readPage(page: Page): Promise<Snapshot> {
       };
     });
 
-    const links = [...document.querySelectorAll("a[href]")].slice(0, 200).map((el) => ({
+    const links = all("a[href]").slice(0, 200).map((el) => ({
       href: (el as HTMLAnchorElement).href.slice(0, 500),
       text: clip((el as HTMLElement).innerText || el.getAttribute("aria-label") || el.textContent, 80),
       visible: visible(el),
     }));
 
-    const bigVisual = [...document.querySelectorAll("canvas,video,img,svg,iframe")].some((el) => {
+    const bigVisual = all("canvas,video,img,svg,iframe").some((el) => {
       const r = el.getBoundingClientRect();
       const w = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0));
       const h = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
@@ -154,12 +213,12 @@ export async function readPage(page: Page): Promise<Snapshot> {
     });
 
     const busy =
-      [...document.querySelectorAll("progress,[role=progressbar],[aria-busy=true],.spinner,.loader,.loading")].some(visible) ||
+      all("progress,[role=progressbar],[aria-busy=true],.spinner,.loader,.loading").some(visible) ||
       [...blocks.values()].some((s) => /^\W*(loading|please wait|analy[sz]ing|checking|working|thinking|generating)\b.{0,40}$/i.test(clip(s)));
 
     // A layer that sits over the page, or a banner that talks about cookies.
     let overlay: { text: string; covers: boolean; buttons: { id: string; text: string }[] } | null = null;
-    for (const el of [...document.querySelectorAll("body *")].slice(0, 3000)) {
+    for (const el of elements.slice(0, 3000)) {
       const position = getComputedStyle(el).position;
       const dialog = el.matches("dialog,[role=dialog],[aria-modal=true]");
       if (!(position === "fixed" || position === "sticky" || dialog) || !visible(el)) continue;
@@ -181,8 +240,12 @@ export async function readPage(page: Page): Promise<Snapshot> {
       title: clip(document.title, 200),
       lang: clip(document.documentElement.lang, 20),
       ogType: clip(document.querySelector('meta[property="og:type"]')?.getAttribute("content"), 40),
-      lines: unique(blocks, 1200),
-      codeBlocks: document.querySelectorAll("pre").length,
+      // Repeats stay: in a table or a list they are real, and dropping them miscounts it.
+      lines: [...blocks.values()].map((s) => clip(s, 600)).filter(Boolean).slice(0, 1200),
+      headings: [...new Set([...heads].map((h) => clip(blocks.get(h), 600)).filter(Boolean))].slice(0, 60),
+      coded: [...new Set([...coded].map((c) => clip(blocks.get(c), 600)))],
+      outline: [...order].map((el) => clip(pictures.get(el) ?? blocks.get(el), 600)).filter(Boolean).slice(0, 1200),
+      codeBlocks: all("pre").length,
       firstScreen: [
         ...unique(first, 100),
         ...fields.filter((f) => f.visible).map((f) => f.label),
@@ -191,8 +254,8 @@ export async function readPage(page: Page): Promise<Snapshot> {
       fields,
       buttons,
       links,
-      hasPassword: Boolean(document.querySelector("input[type=password]")),
-      media: document.querySelectorAll("img,canvas,video,svg,iframe,table").length,
+      hasPassword: all("input[type=password]").length > 0,
+      media: all("img,canvas,video,svg,iframe,table").length,
       busy,
       overlay,
     };
