@@ -9,7 +9,7 @@ table inet uf {
   chain out {
     type filter hook output priority 0; policy accept;
     meta skgid ufnet ip daddr 127.0.0.1 tcp dport 3128 accept
-    meta skgid ufnet counter drop
+    meta skgid ufnet counter reject
   }
 }
 RULE
