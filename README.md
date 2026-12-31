@@ -34,12 +34,13 @@ With more time, submit `https://control-casia.sprites.app/test-page` with "This 
 
 What could not be tested is listed as not tested, never as fine.
 
-## Why two Sprites and a connector
+## Why two Sprites
 
 - Strangers' pages are untrusted, so only the **runner** opens them. It holds no key. Its browser is sandboxed and a firewall rule leaves it one way out: a proxy that refuses private addresses.
 - The **control** serves the site, keeps memory on disk and checks whatever the runner sends back.
 - The model key stays off both machines: a Sprites **connector** adds it, for the control only.
-- After each run the control restores the runner to a clean checkpoint through a second connector, or refuses visitor links. Restores by hand took 4.6 to 5.1 seconds. **Through the connector: not tried as of 30 December 2026.**
+- After each visit the control asks the runner to [restore itself](https://docs.fly.io/sprites/concepts/checkpoints) to its checkpoint named "clean". The runner's service, outside the browser's group and sandbox, checks the name and refuses during a visit. No token is involved.
+- The control believes a restore only if a new boot name appears and the marker file it had written before the visit is gone. Otherwise visitor links stay closed. By hand from inside, a restore took 3.8 to 4.6 seconds.
 - A script sets a self review every three hours. Not yet run by that date.
 
 ## What is weak
@@ -49,6 +50,7 @@ What could not be tested is listed as not tested, never as fine.
 - Most ordinary pages get little. Of 28 real pages, 14 got only "no share title or picture".
 - The phone, picture and blank screen checks have fired only on our test pages.
 - A break out of Chromium's sandbox is not covered.
+- A page that broke out of that sandbox and also took over the runner's service could fake both restore proofs.
 - Sign ins, payments and uploads stop it. It reads English, in Chromium only. A restart loses runs in progress.
 
 ## Run it
@@ -61,4 +63,4 @@ npx playwright install chromium
 npm start
 ```
 
-Open http://127.0.0.1:8080. Opinions need `MODEL_BASE_URL` and `MODEL_NAME`. `npm test` runs the tests. Deploy with `deploy/all.sh`, then the restore connector, then `deploy/finish.sh`.
+Open http://127.0.0.1:8080. Opinions need `MODEL_BASE_URL` and `MODEL_NAME`. `npm test` runs the tests. Deploy with `deploy/all.sh`, add the model connector for the control, then `deploy/finish.sh`.

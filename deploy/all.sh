@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Everything that needs no hands. Stops before the connectors, which the owner makes.
+# Everything up to the settings. Then add the model connector for the control and
+# run finish.sh.
 # On Windows run this from Git Bash, after: fly auth login
 set -euo pipefail
 cd "$(dirname "$0")"

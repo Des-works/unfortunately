@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Writes the control's settings and starts it. Addresses only, never a key.
-# The gateway addresses are found by themselves. NO_MODEL=1 leaves the opinion
+# The model gateway address is found by itself. NO_MODEL=1 leaves the opinion
 # desk closed. The address stays private unless UF_PUBLIC=1.
 source "$(dirname "$0")/env.sh"
 
@@ -8,7 +8,6 @@ checkpoint=$(clean_checkpoint)
 : "${checkpoint:?no checkpoint named clean: run 50-checkpoint.sh}"
 url=$(fly sprites url -o "$ORG" "$CONTROL" | grep -o 'https://[^ ]*' | head -1)
 : "${url:?could not read the control address}"
-reset=$(gateway api.sprites.dev)
 model=$(gateway generativelanguage.googleapis.com)
 
 settings=$(mktemp)
@@ -21,7 +20,6 @@ trap 'rm -f "$settings"' EXIT
   echo "UF_OWN_ENTRY=$url"
   # Fly's edge sets fly-client-ip itself, so each visitor has their own limit.
   echo "UF_TRUST_PROXY=1"
-  if [ -n "$reset" ]; then echo "UF_RESET_URL=$reset/v1/sprites/$RUNNER/restore"; fi
   if [ -z "${NO_MODEL:-}" ] && [ -n "$model" ]; then
     echo "MODEL_BASE_URL=$model/v1beta"
     # Best first. The last has the most calls a day, and our own letters use only it.

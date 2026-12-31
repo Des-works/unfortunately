@@ -1,6 +1,5 @@
 # Settings and helpers shared by the deploy scripts. No secrets live here.
-# Written from the Sprites docs and checked against flyctl 0.5.44's help on
-# 30 December 2026. NOT YET RUN against Fly. On Windows, run from Git Bash.
+# Checked against flyctl 0.5.44. On Windows, run from Git Bash.
 set -euo pipefail
 
 ORG=${ORG:-personal}
@@ -29,16 +28,15 @@ on() { fly sprites exec -o "$ORG" -s "$1" --timeout 10m --no-stdin --no-port-for
 # Reads JSON on stdin and prints what the expression gives, or nothing. The data is in d.
 pick() { node -e 'let t="";process.stdin.on("data",c=>t+=c).on("end",()=>{const d=JSON.parse(t||"null");const out=eval(process.argv[1]);if(out!==undefined&&out!==null)console.log(out)})' "$1"; }
 
-# Every object in the JSON, whatever it is wrapped in.
-ALL='const all=(v)=>v&&typeof v==="object"?[v,...Object.values(v).flatMap(all)]:[];'
-
 # The gateway address of the connector for a host that the control may use, or nothing.
 gateway() {
   fly sprites connectors list -o "$ORG" -s "$CONTROL" --json |
     pick "(d.connections||[]).find(c=>c.upstream_host==='$1')?.gateway_base_url"
 }
 
+# Asked from inside the runner: the command line tool's list leaves out the
+# comment, which inside a Sprite is called "name".
 clean_checkpoint() {
-  fly sprites checkpoint list -o "$ORG" -s "$RUNNER" --json |
-    pick "$ALL all(d).filter(o=>o.comment==='clean').sort((a,b)=>String(a.create_time).localeCompare(String(b.create_time))).at(-1)?.id"
+  on "$RUNNER" "sudo -n /.sprite/bin/sprite-env checkpoints list" |
+    pick "d.checkpoints.filter(o=>o.name==='clean').sort((a,b)=>a.created_at-b.created_at).at(-1)?.local_id"
 }

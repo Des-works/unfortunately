@@ -8,9 +8,9 @@ if [ -n "$have" ] && on "$RUNNER" "test \"\$(cat $APP/clean-rev 2>/dev/null)\" =
   echo "checkpoint clean ($have) already holds $rev"
   exit 0
 fi
-on "$RUNNER" "echo $rev > $APP/clean-rev"
+on "$RUNNER" "rm -f /home/sprite/uf-mark && echo $rev > $APP/clean-rev"
 if ! fly sprites checkpoint create -o "$ORG" -s "$RUNNER" --comment clean; then
   on "$RUNNER" "rm -f $APP/clean-rev"
   exit 1
 fi
-echo "checkpoint clean is $(clean_checkpoint). Run 70-configure.sh so the control restores this one."
+echo "checkpoint clean is $(clean_checkpoint). Run 70-configure.sh so the control names this one."

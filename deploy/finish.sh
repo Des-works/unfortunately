@@ -1,13 +1,9 @@
 #!/usr/bin/env bash
-# The owner's one command, once the two restore pieces exist (loop/reports/owner-steps.md).
-# It opens the site to the public only after a real restore has worked.
+# Writes the settings, then opens the site to the public only after a real visit
+# and the runner's own restore have both worked.
 set -euo pipefail
 cd "$(dirname "$0")"
 source ./env.sh
-if [ -z "$(gateway api.sprites.dev)" ]; then
-  echo "No connector for api.sprites.dev that the control may use. The site stays closed." >&2
-  exit 1
-fi
 bash 70-configure.sh
 echo "Trying one visit and the restore after it..."
 if ! on "$CONTROL" "cd $APP && set -a && . /home/sprite/control.env && set +a && node --disable-warning=ExperimentalWarning deploy/sprite/visit.mjs https://example.com/ visitor"; then
