@@ -11,7 +11,7 @@ Paste a public link. A clerk tries it in a real browser and writes your rejectio
 
 ## Try it in 20 seconds
 
-Open the live site and read "the letter we wrote to this hackathon". It is already saved.
+Open the live site and read "the letter we wrote to this hackathon". It is saved.
 
 With a minute, submit `https://control-casia.sprites.app/test-page` with "This is my project" ticked. We broke that page on purpose.
 
@@ -34,8 +34,8 @@ Anything untested is listed as not tested, never as fine.
 
 ## Why two Sprites
 
-- Only the **runner** opens strangers' pages. It holds no key. Its browser is sandboxed and a firewall rule leaves it one way out: a proxy that refuses private addresses.
-- The **control** serves the site, keeps memory on disk and checks whatever the runner sends back.
+- Only the **runner** opens strangers' pages. It has no key. Its browser is sandboxed and a firewall rule leaves it one way out: a proxy that refuses private addresses.
+- The **control** serves the site, keeps memory on disk and checks what the runner returns.
 - The model key stays off both machines: a Sprites **connector** adds it, for the control only.
 - After each visit the runner [restores itself](https://docs.fly.io/sprites/concepts/checkpoints) to a "clean" checkpoint when the control asks. No token is involved, and the browser cannot ask.
 - The control believes it only if a new boot name appears and its marker file is gone. Otherwise visitor links stay closed. By hand, a restore took 3.8 to 4.6 seconds.
