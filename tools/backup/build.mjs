@@ -120,7 +120,7 @@ const front = `<div class="desk">
 <p>The live site runs on a hosting credit that may run out. Try it first: <a href="${LIVE}">${LIVE}</a></p>
 <p>If it does not answer, nothing on this page will open your link either. What follows was saved from real runs, to read and to watch.</p>
 <p>Each reason in a letter is marked <b class="tag proven">Proven</b>, with a receipt, or <b class="tag arguable">Arguable</b>, which is the clerk's opinion.</p>
-${hasFilm ? '<h2>The film</h2>\n<video controls preload="metadata"${poster} src="film.mp4" style="width:100%;height:auto"></video>' : ""}
+${hasFilm ? `<h2>The film</h2>\n<video controls preload="metadata"${poster} src="film.mp4" style="width:100%;height:auto"></video>` : ""}
 <h2>Saved letters</h2>
 <ul>
 <li><a href="example.html">The example, made on our own test page</a></li>
