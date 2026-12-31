@@ -154,6 +154,7 @@ export function chatModel(baseUrl: string, names: string, options: ModelOptions 
         } catch (error) {
           if (!(error instanceof Unwell)) throw error;
           failure = error;
+          console.error(`model ${name}: ${failure.message}`);
         }
       }
       throw failure;

@@ -102,6 +102,8 @@ export async function review(options: Review): Promise<Filed> {
   const verdict = result.page && !own
     ? await judge(result, folder, options.model, { timeoutMs: options.judgeTimeoutMs, deadline: began + LETTER_MS })
     : undefined;
+  // The letter only says the desk closed, so the reason is kept in the log.
+  if (verdict?.status === "closed") console.error(`opinion desk closed: ${verdict.why}`);
   const filed: Filed = {
     id: result.run_id,
     at: result.at,
