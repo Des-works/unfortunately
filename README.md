@@ -15,7 +15,7 @@ Paste a public link. A clerk tries it in a real browser like a tired judge and w
 
 Open the live site and read "the letter we wrote to this hackathon". It is saved, so it opens at once.
 
-With more time, submit `https://control-casia.sprites.app/test-page` with "This is my project" ticked. It is our own page, broken on purpose. A sign in page means the site is not public yet.
+With more time, submit `https://control-casia.sprites.app/test-page` with "This is my project" ticked. It is our own page, broken on purpose.
 
 ## PROVEN and ARGUABLE
 
@@ -41,7 +41,7 @@ What could not be tested is listed as not tested, never as fine.
 - The model key stays off both machines: a Sprites **connector** adds it, for the control only.
 - After each visit the control asks the runner to [restore itself](https://docs.fly.io/sprites/concepts/checkpoints) to its checkpoint named "clean". The runner's service, outside the browser's group and sandbox, checks the name and refuses during a visit. No token is involved.
 - The control believes a restore only if a new boot name appears and the marker file it had written before the visit is gone. Otherwise visitor links stay closed. By hand from inside, a restore took 3.8 to 4.6 seconds.
-- A script sets a self review every three hours. Not yet run by that date.
+- A Sprite automation runs a self review every three hours. It was first run on 31 December 2026, started by hand through the automation itself, and filed its letter.
 
 ## What is weak
 

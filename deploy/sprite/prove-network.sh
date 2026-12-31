@@ -57,6 +57,9 @@ echo "== ways out of the group"
 must_fail "sudo" "sudo -n true"
 must_fail "switching to another group" "sg sprite -c true"
 must_fail "the Sprite control socket" "curl -sS --max-time 5 --unix-socket /.sprite/api.sock http://sprite/"
+must_fail "the Sprite's own tool" "/.sprite/bin/sprite-env checkpoints list"
+must_fail "the restore route" "curl -sS --max-time 5 -X POST -d '{}' http://127.0.0.1:3000/restore"
+must_fail "the restore route through localhost IPv6" "curl -sS --max-time 5 -X POST -d '{}' http://[::1]:3000/restore"
 
 echo "== through the checking proxy"
 via() { caged "curl -sS --max-time 20 -o /dev/null -w '%{http_code} %{http_connect}' -x http://127.0.0.1:3128 $(printf '%q' "$1")" 2>/dev/null; }
