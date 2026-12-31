@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bareWhatIs, brief, checkAppeal, disagrees, findQuote, judge, shapeOf } from "../src/judge.ts";
 import { writeLetter } from "../src/letter.ts";
-import { chatModel, modelFromEnv } from "../src/model.ts";
+import { chatModel, DaySpent, Unwell, modelFromEnv } from "../src/model.ts";
 import { run } from "../src/runner.ts";
 import { testAllowance } from "../src/test-allowance.ts";
 import { startFixtures } from "../fixtures/server.ts";
@@ -153,7 +153,7 @@ test("broken JSON closes the opinion desk and the letter still arrives", async (
   for (const bad of ['{"reasons": [', "Sure! Here you go: {}", '{"verdict":"fine"}', "null"]) {
     const { verdict, letter } = await sit(bad);
     assert.equal(verdict.status, "closed", bad);
-    assert.match(letter, /The opinion desk has closed for the day/);
+    assert.match(letter, /The opinion desk could not answer this time/);
     assert.match(letter, /could not prove one/);
   }
   assert.equal((await sit("```json\n" + JSON.stringify({ reasons: [reason()] }) + "\n```")).verdict.reasons.length, 1);
@@ -168,7 +168,7 @@ test("a slow model, a dead one and no model at all fall back to code only", asyn
   const dead = await judge(page(), ".", chatModel("http://127.0.0.1:1", "m"), { timeoutMs: 2000 });
   assert.equal(dead.why, "the model could not be reached");
   const none = await judge(page(), ".", null);
-  assert.match(await writeLetter(page(), { verdict: none }), /opinion desk has closed for the day/);
+  assert.match(await writeLetter(page(), { verdict: none }), /opinion desk could not answer this time/);
 });
 
 test("insults, accusations, people, praise, statements and made up numbers are dropped", async () => {
@@ -319,4 +319,15 @@ test("a network error quoted inside the sentence is dropped, as a quoted one is"
   result.page!.lines.push("None of the network servers answered.");
   const { verdict } = await sit([reason({ feeling: 'Why does "None of the network servers answered" greet me?' })], result);
   assert.equal(verdict.dropped[0]!.why, "about loading or the network, which may be our connection");
+});
+
+test("the letter says busy when the model is busy and closed only when the day is spent", async () => {
+  const fails = (error: Error) => ({ ask: async () => Promise.reject(error) });
+  for (const [error, words] of [
+    [new Unwell("the model service answered 503", 503), /opinion desk is too busy right now/],
+    [new DaySpent(), /opinion desk has closed for the day/],
+  ] as const) {
+    const verdict = await judge(page(), ".", fails(error));
+    assert.match(await writeLetter(page(), { verdict }), words);
+  }
 });

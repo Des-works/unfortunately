@@ -28,6 +28,8 @@ export interface ModelOptions {
   /** Calls a day for each model name, to stop before the service's own limit. */
   dailyLimit?: number;
   now?: () => Date;
+  /** The pause before the one second try at a busy model. */
+  retryWaitMs?: number;
 }
 
 /** Below the 500 a day of the free tier this was built for. */
@@ -42,7 +44,20 @@ export class DaySpent extends Error {
 }
 
 /** Worth asking the next model: busy, over its limit, broken or slow. */
-class Unwell extends Error {}
+export class Unwell extends Error {
+  override name = "Unwell";
+  readonly status: number;
+  /** The service says this model has no calls left today. */
+  readonly spent: boolean;
+  constructor(message: string, status = 0, spent = false) {
+    super(message);
+    this.status = status;
+    this.spent = spent;
+  }
+}
+
+/** A second try is only worth starting with this much time left for the answer. */
+const RETRY_ROOM_MS = 8_000;
 
 // The free tier's day turns over at midnight Pacific time.
 const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" });
@@ -115,7 +130,10 @@ async function send(call: Call, timeoutMs: number): Promise<{ text: string; usag
   }
   if (!response.ok) {
     const message = `the model service answered ${response.status}`;
-    throw response.status === 429 || response.status >= 500 ? new Unwell(message) : new Error(message);
+    if (response.status !== 429 && response.status < 500) throw new Error(message);
+    // Google names the limit that ran out; a daily one has PerDay in its name.
+    const spent = response.status === 429 && /PerDay/.test(await response.text().catch(() => ""));
+    throw new Unwell(message, response.status, spent);
   }
   const { text, usage } = call.read(reply);
   if (typeof text !== "string") throw new Error("the model service sent no text");
@@ -144,20 +162,36 @@ export function chatModel(baseUrl: string, names: string, options: ModelOptions 
       const deadline = Date.now() + request.timeoutMs;
       // The models ahead of the last share three fifths of the time; the rest is kept for it.
       const ahead = deadline - request.timeoutMs * 0.4;
-      let failure: Error = new DaySpent();
-      for (const [i, name] of open.entries()) {
-        const share = Math.ceil((i < open.length - 1 ? ahead : deadline) - Date.now());
-        if (share <= 0) continue;
+      let failure: Unwell | undefined;
+      let allSpent = true;
+      let busy: string | undefined;
+      const attempt = async (name: string, share: number) => {
         calls.set(name, (calls.get(name) ?? 0) + 1);
         try {
           return await send(build(base, name, request), share);
         } catch (error) {
           if (!(error instanceof Unwell)) throw error;
           failure = error;
-          console.error(`model ${name}: ${failure.message}`);
+          allSpent &&= error.spent;
+          if (error.status === 503) busy = name;
+          console.error(`model ${name}: ${error.message}${error.spent ? " (its day is spent)" : ""}`);
+          return undefined;
         }
+      };
+      for (const [i, name] of open.entries()) {
+        const share = Math.ceil((i < open.length - 1 ? ahead : deadline) - Date.now());
+        if (share <= 0) continue;
+        const reply = await attempt(name, share);
+        if (reply) return reply;
       }
-      throw failure;
+      // Google's "high demand" passes quickly: one short wait, one more try.
+      const wait = options.retryWaitMs ?? 3_000;
+      if (busy && !request.spare && deadline - Date.now() >= wait + RETRY_ROOM_MS) {
+        await new Promise((done) => setTimeout(done, wait));
+        const reply = await attempt(busy, deadline - Date.now());
+        if (reply) return reply;
+      }
+      throw !failure || allSpent ? new DaySpent() : failure;
     },
   };
 }

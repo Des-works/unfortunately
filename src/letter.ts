@@ -293,7 +293,9 @@ export async function composeLetter(
   if (options.codeOnly) {
     letter.closed = "The Department's letters about itself are written from code checks alone.";
   } else if (options.verdict?.status === "closed") {
-    letter.closed = "The opinion desk has closed for the day. This letter stands on what code could prove.";
+    const { cause } = options.verdict;
+    const desk = cause === "day" ? "has closed for the day" : cause === "busy" ? "is too busy right now" : "could not answer this time";
+    letter.closed = `The opinion desk ${desk}. This letter stands on what code could prove.`;
   }
 
   if (!["refused", "crashed", "closed"].includes(r.kind)) {

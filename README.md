@@ -46,7 +46,7 @@ What could not be tested is listed as not tested, never as fine.
 ## What is weak
 
 - The opinions. In my own judging, roughly one weak or wrong opinion for every one or two letters, using small models.
-- Free model quota is small. When it runs out, the letter says the opinion desk has closed.
+- Free model quota is small. When it runs out, the letter says the opinion desk has closed for the day. When the model service is busy it says so instead, after one second try.
 - Most ordinary pages get little. Of 28 real pages, 14 got only "no share title or picture".
 - The phone, picture and blank screen checks have fired only on our test pages.
 - A break out of Chromium's sandbox is not covered.

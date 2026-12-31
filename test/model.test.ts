@@ -10,6 +10,8 @@ type Seen = { url: string; body: Record<string, any> };
 /** Status to answer with for each model; "hang" never answers. */
 let mood: Record<string, number | "hang"> = {};
 let seen: Seen[] = [];
+/** The limit a 429 names, if any. */
+let dayWord = "";
 
 const server = createServer(async (req, res) => {
   const chunks: Buffer[] = [];
@@ -19,7 +21,7 @@ const server = createServer(async (req, res) => {
   const name = /models\/([^:]+):/.exec(req.url!)?.[1] ?? body.model;
   const status = mood[name] ?? 200;
   if (status === "hang") return;
-  if (status !== 200) return void res.writeHead(status).end("{}");
+  if (status !== 200) return void res.writeHead(status).end(JSON.stringify({ error: { quotaId: status === 429 ? dayWord : "" } }));
   res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
     candidates: [{ content: { parts: [{ text: "hidden", thought: true }, { text: `{"by":"${name}"}` }] } }],
     usageMetadata: { promptTokenCount: 7, candidatesTokenCount: 2, thoughtsTokenCount: 1 },
@@ -98,4 +100,26 @@ test("the last model takes the second look only and writes nothing", async () =>
   reset({ a: 429, b: 503 });
   await assert.rejects(chatModel(base, "a,b,c").ask(ask));
   assert.equal(seen.length, 2);
+});
+
+test("a busy model gets one more try after a short wait, inside the time limit", async () => {
+  reset({ a: 503, b: 503 });
+  const model = chatModel(base, "a,b,z", { retryWaitMs: 50 });
+  setTimeout(() => (mood = {}), 20);
+  assert.equal((await model.ask({ ...ask, timeoutMs: 20_000 })).text, `{"by":"b"}`);
+  assert.equal(seen.length, 3);
+  reset({ a: 503, b: 503 });
+  await assert.rejects(model.ask({ ...ask, timeoutMs: 20_000 }), { name: "Unwell" });
+  assert.equal(seen.length, 3);
+});
+
+test("the day is only called spent when the service or our count says so", async () => {
+  reset({ a: 429, b: 429 }); // no word of a daily limit: busy, not spent
+  await assert.rejects(chatModel(base, "a,b,z").ask(ask), { name: "Unwell" });
+  reset({ a: 429, b: 429 });
+  dayWord = "GenerateRequestsPerDayPerProjectPerModel-FreeTier";
+  await assert.rejects(chatModel(base, "a,b,z").ask(ask), DaySpent);
+  reset({ a: 429, b: 503 });
+  await assert.rejects(chatModel(base, "a,b,z").ask(ask), { name: "Unwell" });
+  dayWord = "";
 });

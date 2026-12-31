@@ -37,6 +37,8 @@ export interface Arguable {
 export interface Verdict {
   status: "sat" | "closed";
   why?: string;
+  /** Why it closed, when the reader should be told: our share is used up, or the model is busy. */
+  cause?: "day" | "busy";
   reasons: Arguable[];
   dropped: { why: string; reason: unknown }[];
   usage: Usage;
@@ -399,7 +401,7 @@ export async function judge(
 ): Promise<Verdict> {
   const started = Date.now();
   const limit = options.limit ?? MAX_REASONS - Math.min(MAX_REASONS, new Set(result.evidence.map((e) => e.check)).size);
-  const closed = (why: string): Verdict => ({ status: "closed", why, reasons: [], dropped: [], usage: {}, ms: Date.now() - started });
+  const closed = (why: string, cause?: Verdict["cause"]): Verdict => ({ status: "closed", why, cause, reasons: [], dropped: [], usage: {}, ms: Date.now() - started });
   if (!result.page) return closed("there was no page to read");
   if (limit <= 0) return { status: "sat", reasons: [], dropped: [], usage: {}, ms: 0 };
   if (!model) return closed("no model is set up");
@@ -420,8 +422,9 @@ export async function judge(
     verdict = { ...checkAnswer(text, result, limit), usage, ms: 0 };
   } catch (error) {
     const { name } = error as Error;
-    if (name === "DaySpent") return closed("the clerk has given out today's share of opinions");
-    return closed(name === "TimeoutError" ? "the model took too long" : "the model could not be reached");
+    if (name === "DaySpent") return closed("the clerk has given out today's share of opinions", "day");
+    if (name === "TimeoutError") return closed("the model took too long", "busy");
+    return name === "Unwell" ? closed("the model service is busy", "busy") : closed("the model could not be reached");
   }
   if (verdict.reasons.length && left() > 1500) {
     const complaints = verdict.reasons.map((r, i) =>
