@@ -172,7 +172,12 @@ export function createRemote(options: RemoteOptions): Remote {
     if (!configured) return last;
     // A restoring runner does not answer, and that is not a fault.
     await resetting;
-    const now = await health();
+    let now = await health();
+    // One miss is not an absence: a machine that is waking may turn us away at first.
+    for (let i = 0; !now && i < 3; i++) {
+      await sleep(3000);
+      now = await health();
+    }
     if (!now) return (last = NO_ANSWER);
     if (!now.networkRule) return (last = NO_RULE);
     // A failed restore is tried again each time somebody asks.
